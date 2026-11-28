@@ -10,6 +10,7 @@ This fork adds the **QRP Labs LightTracker Plus 1.0** (ESP32-S3 + EBYTE E22-400M
 | `tinyGS/src/ConfigManager/html.h` | Board name and value for the web config panel. |
 | `tinyGS/src/Radio/Radio.cpp` | Powers the E22 module through GPIO21 before the radio is initialised, and uses `SX1268Wide` (only for this board). |
 | `tinyGS/src/Radio/RadioHal.hpp` | `SX1268Wide`: SX1268 driver with the lower limit lowered from 410 to 400 MHz, so 400–410 MHz satellites can be tuned. |
+| `tinyGS/src/Display/Display.cpp` / `.h`, `tinyGS/tinyGS.ino` | Battery saving: the OLED turns off after 60 s; a short press on BOOT turns it back on (the next press changes the page as before). Only for this board. |
 | `tinyGS/src/Mqtt/MQTT_Client.cpp` | Frequency check uses 400–810 MHz for this board; the "Invalid frequency" log now shows the rejected frequency. |
 
 ## Pinout
