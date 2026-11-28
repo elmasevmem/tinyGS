@@ -3,6 +3,27 @@
 #ifndef RADIOHAL_HPP
 #define RADIOHAL_HPP
 
+// SX1268 with the lower frequency limit lowered from 410 to 400 MHz.
+// The SX1268 die tunes fine there; used for 433 MHz modules (e.g. EBYTE E22-400M30S)
+// so that satellites in the 400-410 MHz band can be received.
+class SX1268Wide : public SX1268 {
+public:
+  using SX1268::SX1268;
+  static constexpr float MIN_FREQ = 400.0f;
+
+  int16_t setFrequency(float freq) override { return setFrequency(freq, false); }
+
+  int16_t setFrequency(float freq, bool skipCalibration)
+  {
+    RADIOLIB_CHECK_RANGE(freq, MIN_FREQ, 810.0f, RADIOLIB_ERR_INVALID_FREQUENCY);
+    if (!skipCalibration && (fabsf(freq - this->freqMHz) >= RADIOLIB_SX126X_CAL_IMG_FREQ_TRIG_MHZ)) {
+      int16_t state = this->calibrateImage(freq);
+      RADIOLIB_ASSERT(state);
+    }
+    return SX126x::setFrequencyRaw(freq);
+  }
+};
+
 
 class IRadioHal {
 public:
@@ -42,6 +63,12 @@ public:
   RadioHal(Module* mod)
   {
     radio = new T(mod);
+  }
+
+  // Use an already constructed radio object (e.g. a subclass of T)
+  RadioHal(T* r)
+  {
+    radio = r;
   }
 
   int16_t begin(float freq, float bw, uint8_t sf, uint8_t cr, uint8_t syncWord, int8_t power, uint16_t preambleLength, uint8_t gain, float tcxoVoltage);

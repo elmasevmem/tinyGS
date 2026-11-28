@@ -86,6 +86,13 @@ void Radio::init()
       moduleNameString="SX1276";
       break;
     case RADIO_SX1268:
+#if CONFIG_IDF_TARGET_ESP32S3
+      if (ConfigManager::getInstance().getBoard() == LIGHTTRACKER_PLUS_V1) {   // allow 400-410 MHz satellites
+        radioHal = new RadioHal<SX1268>(new SX1268Wide(new Module(board.L_NSS, board.L_DI01, board.L_RST, board.L_BUSSY, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0))));
+        moduleNameString="SX1268";
+        break;
+      }
+#endif
       radioHal = new RadioHal<SX1268>(new Module(board.L_NSS, board.L_DI01, board.L_RST, board.L_BUSSY, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
       moduleNameString="SX1268";
       break;
