@@ -57,6 +57,15 @@ void Radio::init()
   if (!ConfigManager::getInstance().getBoardConfig(board))
     return;
 
+#if CONFIG_IDF_TARGET_ESP32S3
+  if (ConfigManager::getInstance().getBoard() == LIGHTTRACKER_PLUS_V1) {   // LightTracker Plus: E22-400M30S is powered through GPIO21
+    Log::console(PSTR("[SX1268] Enable radio VCC (GPIO21)... "));
+    pinMode(21, OUTPUT);
+    digitalWrite(21, HIGH);
+    delay(100);
+  }
+#endif
+
   spi.begin(board.L_SCK, board.L_MISO, board.L_MOSI, board.L_NSS);
 
  switch (board.L_radio) {
