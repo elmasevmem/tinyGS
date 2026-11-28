@@ -40,6 +40,15 @@ const long MIN_TIME_BEFORE_UPDATE = random(60000, 20*60*1000);
 
 void OTA::update()
 {
+#if CONFIG_IDF_TARGET_ESP32S3
+  // The official TinyGS build does not support the LightTracker Plus (radio VCC on GPIO21,
+  // board index), so never replace this firmware from the TinyGS update server.
+  // Update it manually with esptool or the web "Firmware Update" page instead.
+  if (ConfigManager::getInstance().getBoard() == LIGHTTRACKER_PLUS_V1) {
+    Log::debug(PSTR("OTA from TinyGS server disabled for LightTracker Plus"));
+    return;
+  }
+#endif
 #ifdef SECURE_OTA
   WiFiClientSecure client;
 //  if (usingNewCert)

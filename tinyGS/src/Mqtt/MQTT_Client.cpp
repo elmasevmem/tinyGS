@@ -553,10 +553,6 @@ void MQTT_Client::sendWeblogin () {
 // helper funcion (this has to dissapear)
 bool isValidFrequency(uint8_t radio, float f)
 {
-#if CONFIG_IDF_TARGET_ESP32S3
-  if (radio == RADIO_SX1268 && ConfigManager::getInstance().getBoard() == LIGHTTRACKER_PLUS_V1)
-    return f >= SX1268Wide::MIN_FREQ && f <= 810;
-#endif
   return !((radio == 1 && (f < 137 || f > 525)) ||
         (radio == 2 && (f < 137 || f > 1020)) ||
         (radio == 5 && (f < 410 || f > 810)) ||

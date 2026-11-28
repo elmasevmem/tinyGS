@@ -29,7 +29,7 @@
 //04/08/2023
 #include "../BitCode/BitCode.h"
 
-#define CHECK_ERROR(errCode) if (errCode != RADIOLIB_ERR_NONE) { Log::console(PSTR("Radio failed, code %d\n Check that the configuration is valid for your board"), errCode);status.radio_error=errCode; return errCode; }
+#define CHECK_ERROR(errCode) { int16_t _e = (errCode); if (_e != RADIOLIB_ERR_NONE) { Log::console(PSTR("Radio failed, code %d (Radio.cpp:%d, %s %s @ %.4f MHz)\n Check that the configuration is valid for your board"), _e, __LINE__, status.modeminfo.satellite, status.modeminfo.modem_mode, status.modeminfo.frequency); status.radio_error=_e; return _e; } }
 
 bool received = false;
 bool eInterrupt = true;
@@ -86,13 +86,6 @@ void Radio::init()
       moduleNameString="SX1276";
       break;
     case RADIO_SX1268:
-#if CONFIG_IDF_TARGET_ESP32S3
-      if (ConfigManager::getInstance().getBoard() == LIGHTTRACKER_PLUS_V1) {   // allow 400-410 MHz satellites
-        radioHal = new RadioHal<SX1268>(new SX1268Wide(new Module(board.L_NSS, board.L_DI01, board.L_RST, board.L_BUSSY, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0))));
-        moduleNameString="SX1268";
-        break;
-      }
-#endif
       radioHal = new RadioHal<SX1268>(new Module(board.L_NSS, board.L_DI01, board.L_RST, board.L_BUSSY, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
       moduleNameString="SX1268";
       break;

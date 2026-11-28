@@ -8,10 +8,10 @@ This fork adds the **QRP Labs LightTracker Plus 1.0** (ESP32-S3 + EBYTE E22-400M
 |---|---|
 | `tinyGS/src/ConfigManager/ConfigManager.cpp` / `.h` | New ESP32-S3 board entry `LIGHTTRACKER_PLUS_V1`. |
 | `tinyGS/src/ConfigManager/html.h` | Board name and value for the web config panel. |
-| `tinyGS/src/Radio/Radio.cpp` | Powers the E22 module through GPIO21 before the radio is initialised, and uses `SX1268Wide` (only for this board). |
-| `tinyGS/src/Radio/RadioHal.hpp` | `SX1268Wide`: SX1268 driver with the lower limit lowered from 410 to 400 MHz, so 400–410 MHz satellites can be tuned. |
+| `tinyGS/src/Radio/Radio.cpp` | Powers the E22 module through GPIO21 before the radio is initialised (only for this board). "Radio failed" logs now include the source line, satellite, mode and frequency, and the failing call is no longer executed twice. |
+| `tinyGS/src/OTA/OTA.cpp` | Updates from the TinyGS update server are disabled for this board (the official build does not support it). |
 | `tinyGS/src/Display/Display.cpp` / `.h`, `tinyGS/tinyGS.ino` | Battery saving: the OLED turns off after 60 s; a short press on BOOT turns it back on (the next press changes the page as before). Only for this board. |
-| `tinyGS/src/Mqtt/MQTT_Client.cpp` | Frequency check uses 400–810 MHz for this board; the "Invalid frequency" log now shows the rejected frequency. |
+| `tinyGS/src/Mqtt/MQTT_Client.cpp` | The "Invalid frequency" log now shows the rejected frequency. |
 
 ## Pinout
 
@@ -53,5 +53,7 @@ Later updates only need `firmware.bin` at `0x10000` (or the web OTA page). Setti
 
 ## Notes
 
-- **Disable "Automatic Firmware Update".** The official TinyGS build does not include this board, so an automatic update would replace this firmware and the radio would stay unpowered.
+- **No automatic updates.** The "Automatic Firmware Update" checkbox is hidden in the web panel and not used by the code, so this fork blocks updates from the TinyGS server for this board in `OTA::update()`. Update manually with esptool or the web "Firmware Update" page.
+- **Frequency range: 410–493 MHz.** The SX1268 / E22-400M30S cannot tune below 410 MHz (tested: 400–402 MHz configs fail with `-706`, SPI command invalid). Satellites below 410 MHz are skipped with "Invalid frequency"; the station keeps listening on its current satellite.
+- **Auto-tune band:** on tinygs.com set the station's auto-tune band to 433 MHz, otherwise it may be offered 868/915 MHz satellites.
 - **TX power:** the E22-400M30S amplifies the SX1268 output to about 30 dBm. Do not transmit without an antenna.
