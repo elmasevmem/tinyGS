@@ -11,7 +11,7 @@ This fork adds the **QRP Labs LightTracker Plus 1.0** (ESP32-S3 + EBYTE E22-400M
 | `tinyGS/src/Radio/Radio.cpp` | Powers the E22 module through GPIO21 before the radio is initialised (only for this board). "Radio failed" logs now include the source line, satellite, mode and frequency, and the failing call is no longer executed twice. |
 | `tinyGS/src/OTA/OTA.cpp` | Updates from the TinyGS update server are disabled for this board (the official build does not support it). |
 | `tinyGS/src/Display/Display.cpp` / `.h`, `tinyGS/tinyGS.ino` | Battery saving: the OLED turns off after 60 s; a short press on BOOT turns it back on (the next press changes the page as before). Only for this board. |
-| `tinyGS/src/Battery/Battery.cpp` / `.h` | Battery voltage (GPIO1, factor ×6.67) and SoC temperature, measured every 30 s. Shown on the first OLED page and in a "Power" card on the web dashboard (refreshed every 5 s). |
+| `tinyGS/src/Battery/Battery.cpp` / `.h` | Battery voltage (GPIO1, factor ×6.75) and SoC temperature, measured every 30 s. Shown on the first OLED page and in a "Power" card on the web dashboard (refreshed every 5 s). |
 | `tinyGS/src/Mqtt/MQTT_Client.cpp` | The "Invalid frequency" log now shows the rejected frequency. |
 
 ## Pinout
@@ -25,7 +25,7 @@ This fork adds the **QRP Labs LightTracker Plus 1.0** (ESP32-S3 + EBYTE E22-400M
 | TCXO | 1.8 V |
 | OLED SDA / SCL | 3 / 4 (SSD1306, 0x3C) |
 | Button (BOOT) / LED | 0 / 16 |
-| Battery voltage (ADC) | 1 (divider, factor ×6.67) |
+| Battery voltage (ADC) | 1 (divider, factor ×6.75) |
 
 Pins match [lightaprs/tinyGS](https://github.com/lightaprs/tinyGS) and [lightaprs/LightLoRaAPRS](https://github.com/lightaprs/LightLoRaAPRS).
 
@@ -58,5 +58,5 @@ Later updates only need `firmware.bin` at `0x10000` (or the web OTA page). Setti
 - **No automatic updates.** The "Automatic Firmware Update" checkbox is hidden in the web panel and not used by the code, so this fork blocks updates from the TinyGS server for this board in `OTA::update()`. Update manually with esptool or the web "Firmware Update" page.
 - **Frequency range: 410–493 MHz.** The SX1268 / E22-400M30S cannot tune below 410 MHz (tested: 400–402 MHz configs fail with `-706`, SPI command invalid). Satellites below 410 MHz are skipped with "Invalid frequency"; the station keeps listening on its current satellite.
 - **Auto-tune band:** on tinygs.com set the station's auto-tune band to 433 MHz, otherwise it may be offered 868/915 MHz satellites.
-- **Battery reading:** the ×6.67 factor was calibrated at one point against a multimeter (3.62 V). The LightTracker Plus examples use ×5.65 with a different ADC curve, which reads about 15% low with `analogReadMilliVolts()`. If your board differs, adjust `LT_PLUS_VBAT_SCALE` in `Battery.cpp`. The percentage is an estimate from a typical 18650 curve; while charging over USB it reads high.
+- **Battery reading:** the ×6.75 factor was calibrated against a multimeter at about 3.62 V (two readings, ±2%). The LightTracker Plus examples use ×5.65 with a different ADC curve, which reads about 15% low with `analogReadMilliVolts()`. If your board differs, adjust `LT_PLUS_VBAT_SCALE` in `Battery.cpp`. The percentage is an estimate from a typical 18650 curve; while charging over USB it reads high.
 - **TX power:** the E22-400M30S amplifies the SX1268 output to about 30 dBm. Do not transmit without an antenna.
