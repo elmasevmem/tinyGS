@@ -80,6 +80,7 @@
 #include "time.h"
 #include "src/Mqtt/MQTT_credentials.h"
 #include "src/Improv/tinygs_improv.h"
+#include "src/Battery/Battery.h"
 
 
 #if  RADIOLIB_VERSION_MAJOR != (0x07) || RADIOLIB_VERSION_MINOR != (0x06) || RADIOLIB_VERSION_PATCH != (0x00) || RADIOLIB_VERSION_EXTRA != (0x00)
@@ -326,6 +327,7 @@ void loop() {
   mqtt.loop();
   OTA::loop();
 
+  Battery::update ();
   displayUpdate ();
 
   if (configManager.askedWebLogin () && mqtt.connected ())

@@ -22,6 +22,7 @@
 #include "../ConfigManager/ConfigManager.h"
 #include "../Mqtt/MQTT_credentials.h"
 #include "../Logger/Logger.h"
+#include "../Battery/Battery.h"
 
 SSD1306* display;
 OLEDDisplayUi* ui = NULL;
@@ -165,6 +166,12 @@ void drawFrame1(OLEDDisplay *display, OLEDDisplayUiState* state, int16_t x, int1
   char staBuf[40];
   snprintf(staBuf, sizeof(staBuf), "Sta: %s", configManager.getThingName());
   display->drawString( x+70, y + 32, staBuf);
+
+  if (Battery::available() && Battery::percent() >= 0) {
+    char batBuf[32];
+    snprintf(batBuf, sizeof(batBuf), "Bat: %.2fV %d%%  %.0fC", Battery::voltage(), Battery::percent(), Battery::socTemp());
+    display->drawString( x+64, y + 44, batBuf);
+  }
 }
 
 void drawFrame2(OLEDDisplay *display, OLEDDisplayUiState* state, int16_t x, int16_t y)

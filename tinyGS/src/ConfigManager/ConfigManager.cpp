@@ -24,6 +24,7 @@
 #include "../Display/graphics.h"
 #include "../Mqtt/MQTT_credentials.h"
 #include "ArduinoJson.h"
+#include "../Battery/Battery.h"
 #if ARDUINOJSON_USE_LONG_LONG == 0 && !PLATFORMIO
 #error "Using Arduino IDE is not recommended, please follow this guide https://github.com/G4lile0/tinyGS/wiki/Arduino-IDE or edit /ArduinoJson/src/ArduinoJson/Configuration.hpp and amend to #define ARDUINOJSON_USE_LONG_LONG 1 around line 68"
 #endif
@@ -265,6 +266,10 @@ void ConfigManager::handleDashboard()
   s += "<tr><td>WiFi RSSI </td><td>" + String(WiFi.isConnected() ? "<span class='G'>CONNECTED</span>" : "<span class='R'>NOT CONNECTED</span>") + "</td></tr>";
   s += "<tr><td>Radio </td><td>" + String(Radio::getInstance().isReady() ? "<span class='G'>READY</span>" : "<span class='R'>NOT READY</span>") + "</td></tr>";
   s += "<tr><td>Noise floor </td><td>" + String(status.modeminfo.currentRssi) + "</td></tr>"; 
+  // rows below the first 6 are not refreshed by the page script, only on page load
+  if (Battery::available() && Battery::percent() >= 0)
+    s += "<tr><td>Battery </td><td>" + String(Battery::voltage(), 2) + " V (" + String(Battery::percent()) + "%)</td></tr>";
+  s += "<tr><td>SoC temp. </td><td>" + String(Battery::socTemp(), 1) + " &deg;C</td></tr>";
   s += F("</table></div>");
 
 
