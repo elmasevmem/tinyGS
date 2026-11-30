@@ -5,9 +5,11 @@
 #include "../ConfigManager/ConfigManager.h"
 
 namespace {
-  // LightTracker Plus 1.0 (values from lightaprs/LightTracker-Plus-1.0 All_Modules_Test.ino)
+  // LightTracker Plus 1.0: battery divider on GPIO1 (lightaprs/LightTracker-Plus-1.0 All_Modules_Test.ino).
+  // The example uses x5.65 with its own ADC curve; with analogReadMilliVolts() the factor was
+  // calibrated against a multimeter: 3.07 V shown at x5.65 vs 3.624 V measured -> x6.67.
   const uint8_t  LT_PLUS_VBAT_PIN   = 1;
-  const float    LT_PLUS_VBAT_SCALE = 5.65f;   // battery voltage / ADC pin voltage
+  const float    LT_PLUS_VBAT_SCALE = 6.67f;   // battery voltage / ADC pin voltage
 
   const uint32_t INTERVAL_MS = 30000;
   const uint8_t  SAMPLES     = 16;
