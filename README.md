@@ -1,0 +1,23 @@
+# Prebuilt tinyGS firmware
+
+Firmware images built from this fork. Not source code: the sources are on the branches named below.
+
+## QRP Labs LightTracker Plus 1.0 (`lighttracker-plus/`)
+
+Built with `pio run -e ESP32-S3-USB`.
+
+| File | Branch | Commit | Contents |
+|---|---|---|---|
+| `tinygs-lighttracker-battery-*.bin` | `lighttracker-battery` | `7e36cc6` | Battery voltage / % and SoC temperature on the OLED and web dashboard |
+| `tinygs-lighttracker-400mhz-test-*.bin` | `lighttracker-400mhz-test` | `85eced5` | Test build: 400-410 MHz allowed, `[400 test]` SX1268 diagnostics on the serial console |
+
+The two builds are separate: each contains only its own change on top of `main` (`aba600e`).
+
+- `*-factory.bin`: first install, write at address `0x0` (bootloader + partitions + app).
+- `*-firmware.bin`: update, write at `0x10000` or upload on the web "Firmware Update" page. Settings are kept.
+
+```
+esptool --chip esp32s3 --port COMx write-flash 0x10000 tinygs-lighttracker-battery-firmware.bin
+```
+
+Checksums are in `lighttracker-plus/SHA256SUMS`.
