@@ -8,7 +8,7 @@ Built with `pio run -e ESP32-S3-USB`.
 
 | File | Branch | Commit | Contents |
 |---|---|---|---|
-| `tinygs-lighttracker-battery-*.bin` | `lighttracker-battery` | `7e36cc6` | Battery voltage / % and SoC temperature on the OLED and web dashboard |
+| `tinygs-lighttracker-battery-*.bin` | `lighttracker-battery` | `b57164b` | Battery voltage / % and SoC temperature on the OLED and in a Power card on the web dashboard |
 | `tinygs-lighttracker-400mhz-test-*.bin` | `lighttracker-400mhz-test` | `85eced5` | Test build: 400-410 MHz allowed, `[400 test]` SX1268 diagnostics on the serial console |
 
 The two builds are separate: each contains only its own change on top of `main` (`aba600e`).
