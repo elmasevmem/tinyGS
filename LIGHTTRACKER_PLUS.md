@@ -7,11 +7,11 @@ This fork adds the **QRP Labs LightTracker Plus 1.0** (ESP32-S3 + EBYTE E22-400M
 | File | Change |
 |---|---|
 | `tinyGS/src/ConfigManager/ConfigManager.cpp` / `.h` | New ESP32-S3 board entry `LIGHTTRACKER_PLUS_V1`. |
-| `tinyGS/src/ConfigManager/html.h` | Board name and value for the web config panel. |
+| `tinyGS/src/ConfigManager/html.h` | Board name and value for the web config panel; the dashboard script also refreshes the Power card. |
 | `tinyGS/src/Radio/Radio.cpp` | Powers the E22 module through GPIO21 before the radio is initialised (only for this board). "Radio failed" logs now include the source line, satellite, mode and frequency, and the failing call is no longer executed twice. |
 | `tinyGS/src/OTA/OTA.cpp` | Updates from the TinyGS update server are disabled for this board (the official build does not support it). |
 | `tinyGS/src/Display/Display.cpp` / `.h`, `tinyGS/tinyGS.ino` | Battery saving: the OLED turns off after 60 s; a short press on BOOT turns it back on (the next press changes the page as before). Only for this board. |
-| `tinyGS/src/Battery/Battery.cpp` / `.h` | Battery voltage (GPIO1, divider ×5.65) and SoC temperature, measured every 30 s. Shown on the first OLED page and on the web dashboard (refreshed on page load). |
+| `tinyGS/src/Battery/Battery.cpp` / `.h` | Battery voltage (GPIO1, divider ×5.65) and SoC temperature, measured every 30 s. Shown on the first OLED page and in a "Power" card on the web dashboard (refreshed every 5 s). |
 | `tinyGS/src/Mqtt/MQTT_Client.cpp` | The "Invalid frequency" log now shows the rejected frequency. |
 
 ## Pinout
