@@ -109,7 +109,7 @@ function bhDraw(){
  var sum='';
  if(p.length){
   var t0=p[0][0],t1=p[p.length-1][0];if(t1==t0)t1=t0+1;var dt=(t1-t0)>20*3600,gap=3*bh.d.iv;
-  for(var k=0;k<=4;k++){var tt=t0+(t1-t0)*k/4,x=L+pw*k/4;o+='<text x="'+x+'" y="'+(H-12)+'" text-anchor="'+(k==0?'start':k==4?'end':'middle')+'">'+bhT(tt,dt)+'</text>';}
+  var nk=dt?2:4;for(var k=0;k<=nk;k++){var tt=t0+(t1-t0)*k/nk,x=L+pw*k/nk;o+='<text x="'+x+'" y="'+(H-12)+'" text-anchor="'+(k==0?'start':k==nk?'end':'middle')+'">'+bhT(tt,dt)+'</text>';}
   var pv='',pp='';
   for(var i=0;i<p.length;i++){var x2=L+(p[i][0]-t0)/(t1-t0)*pw,yv=T+ph-(Math.min(vmax,Math.max(vmin,p[i][1]/1000))-vmin)/(vmax-vmin)*ph,yp=T+ph-p[i][2]/100*ph,c=(i==0||p[i][0]-p[i-1][0]>gap)?'M':'L';
    pv+=c+x2.toFixed(1)+' '+yv.toFixed(1);pp+=c+x2.toFixed(1)+' '+yp.toFixed(1);}
