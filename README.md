@@ -8,7 +8,7 @@ Built with `pio run -e ESP32-S3-USB`.
 
 | File | Branch | Commit | Contents |
 |---|---|---|---|
-| `tinygs-lighttracker-plus-*.bin` | `main` | `2299e9a` | **Recommended.** Board support, 410 MHz limit, OLED auto-off, server OTA blocked, battery voltage / % (calibrated ×6.78) and SoC temperature on the OLED; Power card on the web dashboard with battery, SoC temperature, boot time and uptime, plus a 48 h battery history chart; low battery protection (deep sleep below 3.30 V) |
+| `tinygs-lighttracker-plus-*.bin` | `main` | `30a148a` | **Recommended.** Board support, 410 MHz limit, OLED auto-off, server OTA blocked, battery voltage / % (calibrated ×6.78) and SoC temperature on the OLED; Power card on the web dashboard with battery, SoC temperature, boot time and uptime, plus a 48 h battery history chart; low battery protection (deep sleep below 3.30 V); Station options page (checkboxes); Station performance card (noise floor, packets, next passes) |
 | `tinygs-lighttracker-400mhz-test-*.bin` | (deleted) | `85eced5` | Test build kept for reference: 400-410 MHz allowed, `[400 test]` SX1268 diagnostics. Below 410 MHz the radio fails with `-706` (the SX1268 rejects the frequency) |
 
 - `*-factory.bin`: first install, write at address `0x0` (bootloader + partitions + app).
