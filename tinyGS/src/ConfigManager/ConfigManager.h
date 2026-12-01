@@ -62,6 +62,7 @@ constexpr auto REFRESH_WORLDMAP_URL = "/wm";
 constexpr auto BATTERY_URL = "/bat";
 constexpr auto PERF_URL = "/perf";
 constexpr auto OPTIONS_URL = "/options";
+constexpr auto GITHUB_UPDATE_URL = "/ghupdate";
 
 const char TITLE_TEXT[] PROGMEM = "TinyGS Configuration";
 
@@ -308,6 +309,7 @@ private:
   void handleBatteryHistory();
   void handlePerf();
   void handleOptions();
+  void handleGithubUpdate();
   bool checkAuth();
   void handleBoardTemplateRequest();
   void handleRestart();

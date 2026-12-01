@@ -27,6 +27,7 @@
 #include "../Battery/Battery.h"
 #include "../Options/Options.h"
 #include "../Stats/Stats.h"
+#include "../OTA/GithubUpdate.h"
 #include <esp_timer.h>
 
 // "3.95 V (72%)", or "-" when there is no battery reading (no commas: used in the refresh data)
@@ -140,6 +141,7 @@ ConfigManager::ConfigManager()
   server.on(BATTERY_URL, [this] { handleBatteryHistory(); });
   server.on(PERF_URL, [this] { handlePerf(); });
   server.on(OPTIONS_URL, [this] { handleOptions(); });
+  server.on(GITHUB_UPDATE_URL, [this] { handleGithubUpdate(); });
   setupUpdateServer(
       [this](const char *updatePath) { httpUpdater.setup(&server, updatePath); },
       [this](const char *userName, char *password) { httpUpdater.updateCredentials(userName, password); });
@@ -202,6 +204,7 @@ void ConfigManager::handleRoot()
   s += "<button onclick=\"window.location.href='" + String(DASHBOARD_URL) + "';\">Station dashboard</button><br /><br />";
   s += "<button onclick=\"window.location.href='" + String(CONFIG_URL) + "';\">Configure parameters</button><br /><br />";
   s += "<button onclick=\"window.location.href='" + String(OPTIONS_URL) + "';\">Station options</button><br /><br />";
+  s += "<button onclick=\"window.location.href='" + String(GITHUB_UPDATE_URL) + "';\">Update from GitHub</button><br /><br />";
   s += "<button onclick=\"window.location.href='" + String(UPDATE_URL) + "';\">Upload new version</button><br /><br />";
   s += "<button onclick=\"window.location.href='" + String(RESTART_URL) + "';\">Restart Station</button><br /><br />";
   
@@ -745,6 +748,90 @@ void ConfigManager::handleOptions()
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
   s += F("<div class='opt' style='font-size:0.85em;color:#555;margin-top:10px;'>Compare the battery history chart on the dashboard before and after a change to see how long the battery lasts.</div>");
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(DASHBOARD_URL) + "';\">Station dashboard</button><br /><br />";
+  s += "<button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
+  s += FPSTR(IOTWEBCONF_HTML_END);
+  s.replace("{v}", FPSTR(TITLE_TEXT));
+  server.send(200, "text/html; charset=UTF-8", s);
+}
+
+static String htmlEscape(const String& in)
+{
+  String o;
+  for (size_t i = 0; i < in.length(); i++) {
+    char c = in[i];
+    if (c == '<') o += "&lt;"; else if (c == '>') o += "&gt;"; else if (c == '&') o += "&amp;";
+    else if (c == '"') o += "&quot;"; else if (c == '\'') o += "&#39;"; else o += c;
+  }
+  return o;
+}
+
+// "Update from GitHub" page: lists the builds in manifest.json on the builds branch and installs the chosen one
+void ConfigManager::handleGithubUpdate()
+{
+  if (!checkAuth())
+    return;
+
+  String msg;
+  bool installing = false;
+  if (server.method() == HTTP_POST && server.hasArg("install"))
+  {
+    size_t i = server.arg("install").toInt();
+    if (GithubUpdate::schedule(i, server.arg("commit")))
+      installing = true;
+    else
+      msg = F("<div class='R'>The list changed, check for updates again.</div>");
+  }
+  else if (server.hasArg("check"))
+  {
+    String err;
+    if (!GithubUpdate::check(err))
+      msg = "<div class='R'>Could not read the list of builds: " + htmlEscape(err) + "</div>";
+  }
+
+  String s = String(FPSTR(IOTWEBCONF_HTML_HEAD));
+  s += "<style>" + String(FPSTR(IOTWEBCONF_HTML_STYLE_INNER)) + "</style>";
+  s += F("<style>.R{color:#c00;} .bl{max-width:560px;margin:0 auto;text-align:left;font-family:Arial;} .b{border:2px groove;border-radius:0.3rem;padding:8px 10px;margin:10px 0;} .b .n{font-size:0.85em;color:#555;margin:4px 0;} .cur{color:green;font-weight:bold;}</style>");
+  if (installing)
+    s += "<meta http-equiv='refresh' content='120;url=" + String(ROOT_URL) + "'>";
+  s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
+  s += FPSTR(IOTWEBCONF_HTML_BODY_INNER);
+  s += F("<h3>Update from GitHub</h3><div class='bl'>");
+  s += "<div>Running: <b>" + String(status.version) + " - " + htmlEscape(status.git_version) + "</b></div>";
+
+  if (installing)
+  {
+    const GithubUpdate::Build& b = GithubUpdate::build(server.arg("install").toInt());
+    s += "<div class='b'>Installing <b>" + htmlEscape(b.title) + "</b> (" + htmlEscape(b.commit) + ").<br>The station downloads it, restarts and keeps its settings. This page goes back to the start page in 2 minutes. Progress is shown in the console on the dashboard.</div>";
+  }
+  else
+  {
+    s += msg;
+    if (GithubUpdate::lastError().length())
+      s += "<div class='R'>Last update failed: " + htmlEscape(GithubUpdate::lastError()) + "</div>";
+    if (GithubUpdate::checked())
+    {
+      if (GithubUpdate::count() == 0)
+        s += F("<div>No builds found.</div>");
+      for (size_t i = 0; i < GithubUpdate::count(); i++)
+      {
+        const GithubUpdate::Build& b = GithubUpdate::build(i);
+        s += "<div class='b'><div><b>" + htmlEscape(b.title) + "</b> (" + htmlEscape(b.name) + ")</div>";
+        s += "<div class='n'>" + htmlEscape(b.commit) + ", " + htmlEscape(b.date) + ", " + String(b.size / 1024) + " KB</div>";
+        if (b.notes.length())
+          s += "<div class='n'>" + htmlEscape(b.notes) + "</div>";
+        if (GithubUpdate::isInstalled(b))
+          s += F("<div class='cur'>Installed</div>");
+        String q = b.title + " (" + b.commit + ")";   // for the confirm() text: no quotes or backslashes
+        q.replace("'", ""); q.replace("\"", ""); q.replace("\\", "");
+        s += "<form method='post' action='" + String(GITHUB_UPDATE_URL) + "' onsubmit=\"return confirm('Install " + htmlEscape(q) + " and restart the station?');\">";
+        s += "<input type='hidden' name='install' value='" + String(i) + "'><input type='hidden' name='commit' value='" + htmlEscape(b.commit) + "'>";
+        s += String(F("<button type='submit' style='line-height:2rem;font-size:1rem;'>")) + (GithubUpdate::isInstalled(b) ? F("Install again") : F("Install")) + F("</button></form></div>");
+      }
+    }
+    s += "<br><button onclick=\"window.location.href='" + String(GITHUB_UPDATE_URL) + "?check=1';\">Check for updates</button>";
+    s += F("<div class='n' style='font-size:0.85em;color:#555;margin-top:8px;'>Builds come from the <i>builds</i> branch of github.com/elmasevmem/tinyGS over HTTPS. Nothing is downloaded until you press Install. To install a .bin file from your computer instead, use <b>Upload new version</b>.</div>");
+  }
+  s += "</div><br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(UPDATE_URL) + "';\">Upload new version (file)</button><br /><br />";
   s += "<button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
   s += FPSTR(IOTWEBCONF_HTML_END);
   s.replace("{v}", FPSTR(TITLE_TEXT));

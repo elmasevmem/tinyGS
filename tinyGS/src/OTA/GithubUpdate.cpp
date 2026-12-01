@@ -1,0 +1,113 @@
+#include "GithubUpdate.h"
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <HTTPUpdate.h>
+#include "ArduinoJson.h"
+#include "../Status.h"
+#include "../Logger/Logger.h"
+
+extern Status status;
+
+namespace {
+  const size_t MAX_BUILDS = 8;
+  GithubUpdate::Build builds[MAX_BUILDS];
+  size_t buildCount = 0;
+  bool loaded = false;
+  int pendingIndex = -1;
+  String lastErr;
+  int lastPct = -1;
+}
+
+bool GithubUpdate::check(String& error)
+{
+  WiFiClientSecure client;
+  client.useBuiltinCACertBundle();
+  HTTPClient http;
+  http.setTimeout(15000);
+  String url = String(BASE_URL) + "manifest.json";
+  if (!http.begin(client, url)) {
+    error = "could not start the HTTPS connection";
+    return false;
+  }
+  int code = http.GET();
+  if (code != HTTP_CODE_OK) {
+    error = code < 0 ? http.errorToString(code) : ("HTTP " + String(code));
+    http.end();
+    return false;
+  }
+  String body = http.getString();
+  http.end();
+
+  DynamicJsonDocument doc(6144);
+  DeserializationError e = deserializeJson(doc, body);
+  if (e) {
+    error = String("manifest.json: ") + e.c_str();
+    return false;
+  }
+  JsonArray arr = doc["builds"].as<JsonArray>();
+  buildCount = 0;
+  for (JsonObject o : arr) {
+    if (buildCount >= MAX_BUILDS) break;
+    Build& b = builds[buildCount];
+    b.name = o["name"] | "";
+    b.title = o["title"] | "";
+    b.commit = o["commit"] | "";
+    b.date = o["date"] | "";
+    b.notes = o["notes"] | "";
+    b.file = o["file"] | "";
+    b.size = o["size"] | 0;
+    if (b.file.length() && b.file.indexOf('/') < 0 && b.file.endsWith(".bin"))   // only files next to the manifest
+      buildCount++;
+  }
+  loaded = true;
+  return true;
+}
+
+size_t GithubUpdate::count() { return buildCount; }
+const GithubUpdate::Build& GithubUpdate::build(size_t i) { return builds[i]; }
+bool GithubUpdate::checked() { return loaded; }
+bool GithubUpdate::pending() { return pendingIndex >= 0; }
+const String& GithubUpdate::lastError() { return lastErr; }
+
+bool GithubUpdate::isInstalled(const Build& b)
+{
+  return b.commit.length() >= 7 && String(status.git_version).startsWith(b.commit);
+}
+
+bool GithubUpdate::schedule(size_t i, const String& commit)
+{
+  if (i >= buildCount || builds[i].commit != commit)
+    return false;
+  pendingIndex = i;
+  lastErr = "";
+  return true;
+}
+
+void GithubUpdate::loop()
+{
+  if (pendingIndex < 0)
+    return;
+  delay(500);   // let the web page that scheduled it be sent
+  Build b = builds[pendingIndex];
+  pendingIndex = -1;
+
+  Log::console(PSTR("Update from GitHub: downloading %s (%s), %u bytes. The station restarts when it is done."),
+               b.title.c_str(), b.commit.c_str(), (unsigned)b.size);
+  WiFiClientSecure client;
+  client.useBuiltinCACertBundle();
+  httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  httpUpdate.rebootOnUpdate(true);
+  lastPct = -1;
+  httpUpdate.onProgress([](int cur, int total) {
+    int pct = total > 0 ? (int)((int64_t)cur * 100 / total) : 0;
+    if (pct / 10 != lastPct / 10) {
+      lastPct = pct;
+      Log::console(PSTR("Update from GitHub: %d%%"), pct);
+    }
+  });
+  t_httpUpdate_return ret = httpUpdate.update(client, String(BASE_URL) + b.file);
+  if (ret == HTTP_UPDATE_FAILED) {
+    lastErr = "(" + String(httpUpdate.getLastError()) + ") " + httpUpdate.getLastErrorString();
+    Log::console(PSTR("Update from GitHub failed: %s"), lastErr.c_str());
+  }
+}

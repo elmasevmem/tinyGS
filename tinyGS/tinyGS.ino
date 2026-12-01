@@ -83,6 +83,7 @@
 #include "src/Battery/Battery.h"
 #include "src/Options/Options.h"
 #include "src/Stats/Stats.h"
+#include "src/OTA/GithubUpdate.h"
 
 
 #if  RADIOLIB_VERSION_MAJOR != (0x07) || RADIOLIB_VERSION_MINOR != (0x06) || RADIOLIB_VERSION_PATCH != (0x00) || RADIOLIB_VERSION_EXTRA != (0x00)
@@ -327,6 +328,7 @@ void loop() {
 
   mqtt.loop();
   OTA::loop();
+  GithubUpdate::loop();   // installs a build chosen on the "Update from GitHub" page
 
   displayUpdate ();
 
