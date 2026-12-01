@@ -7,9 +7,10 @@
 namespace {
   // LightTracker Plus 1.0: battery divider on GPIO1 (lightaprs/LightTracker-Plus-1.0 All_Modules_Test.ino).
   // The example uses x5.65 with its own ADC curve; with analogReadMilliVolts() the factor was
-  // calibrated against a multimeter: 3.624 V measured / 543 mV at the pin, 3.615 V / 529 mV -> x6.75.
+  // calibrated against a multimeter: 3.624 V measured / 543 mV at the pin, 3.615 V / 529 mV -> x6.75,
+  // then raised so a fully charged cell (4.18 V shown at x6.75) reads 4.20 V -> x6.78.
   const uint8_t  LT_PLUS_VBAT_PIN   = 1;
-  const float    LT_PLUS_VBAT_SCALE = 6.75f;   // battery voltage / ADC pin voltage
+  const float    LT_PLUS_VBAT_SCALE = 6.78f;   // battery voltage / ADC pin voltage
 
   const uint32_t INTERVAL_MS = 30000;
   const uint8_t  SAMPLES     = 64;    // spread over ~32 ms to average out WiFi/radio current spikes
