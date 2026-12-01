@@ -150,6 +150,7 @@ typedef struct
   bool flipOled = true;
   bool dnOled = true;
   bool lowPower = false;
+  bool batteryProtect = true;   // LightTracker Plus low battery sleep (Battery.cpp)
 } AdvancedConfig;
 
 class ConfigManager : public IotWebConf2
@@ -244,6 +245,7 @@ public:
   bool getFlipOled() { return advancedConf.flipOled; }
   bool getDayNightOled() { return advancedConf.dnOled; }
   bool getLowPower() { return advancedConf.lowPower; }
+  bool getBatteryProtect() { return advancedConf.batteryProtect; }
   bool getBoardConfig(board_t &board)
   {
     bool ret = true;

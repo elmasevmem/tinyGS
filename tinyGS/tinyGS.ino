@@ -144,6 +144,7 @@ void setup()
 #endif
   Serial.begin(115200);
   delay (100);
+  Battery::bootCheck();   // before the configuration is loaded: may go straight back to sleep if the battery is still too low
   
   // Initialize async logging early
   Log::initAsync();
@@ -293,6 +294,7 @@ void loop() {
 
   ArduinoOTA.handle();
   handleSerial();
+  Battery::update();   // also while WiFi / MQTT are down, for the low battery protection
 
   if (configManager.getState () < IOTWEBCONF_STATE_AP_MODE) // not ready or not configured
   {
@@ -327,7 +329,6 @@ void loop() {
   mqtt.loop();
   OTA::loop();
 
-  Battery::update ();
   displayUpdate ();
 
   if (configManager.askedWebLogin () && mqtt.connected ())

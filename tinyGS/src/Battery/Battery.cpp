@@ -5,6 +5,11 @@
 #include "../ConfigManager/ConfigManager.h"
 #include "../Logger/Logger.h"
 #include <LittleFS.h>
+#include <WiFi.h>
+#include <esp_sleep.h>
+#include <driver/gpio.h>
+#include "../Radio/Radio.h"
+#include "../Display/Display.h"
 
 namespace {
   // LightTracker Plus 1.0: battery divider on GPIO1 (lightaprs/LightTracker-Plus-1.0 All_Modules_Test.ino).
@@ -21,6 +26,18 @@ namespace {
   float    temp = 0;
   uint32_t lastRead = 0;
   bool     measured = false;
+
+  // ---- low battery protection ----
+  const float    LOW_WARN_V     = 3.40f;
+  const float    LOW_CUTOFF_V   = 3.30f;
+  const float    LOW_RESUME_V   = 3.60f;   // hysteresis: a resting cell rebounds above the cut-off, so only resume when charging
+  const float    NO_BATTERY_V   = 2.50f;   // below this the reading is not a battery (nothing to protect)
+  const uint32_t LOW_SLEEP_S    = 30 * 60;
+  const gpio_num_t LT_PLUS_RADIO_VCC = GPIO_NUM_21;
+
+  RTC_DATA_ATTR bool protectSleep = false; // survives deep sleep: set while the board sleeps to protect the battery
+  uint8_t  belowCutoff = 0;
+  bool     warned = false;
 
   // ---- history ----
   const uint32_t HIST_INTERVAL_S = 300;          // one point every 5 min
@@ -114,6 +131,8 @@ namespace {
   }
 }
 
+static void protectDeepSleep();
+
 bool Battery::available()
 {
 #if CONFIG_IDF_TARGET_ESP32S3
@@ -145,11 +164,74 @@ void Battery::update()
   if (!histLoaded)
     histLoad();
   histRecord(vbat);
+
+  // low battery protection
+  if (vbat <= NO_BATTERY_V)
+    return;
+  if (vbat < LOW_WARN_V && !warned) {
+    warned = true;
+    Log::console(PSTR("Battery low: %.2f V. Below %.2f V the station will sleep to protect the battery."), vbat, LOW_CUTOFF_V);
+  } else if (vbat >= LOW_WARN_V + 0.05f) {
+    warned = false;
+  }
+  belowCutoff = (v > NO_BATTERY_V && v < LOW_CUTOFF_V) ? belowCutoff + 1 : 0;   // raw readings, so the smoothing cannot delay it
+  if (belowCutoff >= 2 && ConfigManager::getInstance().getBatteryProtect()) {
+    Log::console(PSTR("Battery %.2f V: below %.2f V, turning off radio, display and WiFi and sleeping. Charge the battery; the station resumes from %.2f V."), v, LOW_CUTOFF_V, LOW_RESUME_V);
+    histSave();
+    delay(500);   // let the log reach the console
+    if (Radio::getInstance().isReady())
+      Radio::getInstance().moduleSleep();
+    displayTurnOff();
+    WiFi.disconnect(true);
+    pinMode(LT_PLUS_RADIO_VCC, OUTPUT);
+    digitalWrite(LT_PLUS_RADIO_VCC, LOW);
+    protectDeepSleep();
+  }
 }
 
 float Battery::voltage()
 {
   return measured ? vbat : 0;
+}
+
+static void protectDeepSleep()
+{
+  protectSleep = true;
+  esp_sleep_enable_timer_wakeup(1000000ULL * LOW_SLEEP_S);
+  // keep the E22 module unpowered while sleeping
+  gpio_hold_en(LT_PLUS_RADIO_VCC);
+  gpio_deep_sleep_hold_en();
+  Serial.flush();
+  esp_deep_sleep_start();
+}
+
+void Battery::bootCheck()
+{
+#if CONFIG_IDF_TARGET_ESP32S3
+  // release the radio VCC pin held low during a protection sleep, so Radio::init() can power the module again
+  gpio_hold_dis(LT_PLUS_RADIO_VCC);
+  gpio_deep_sleep_hold_dis();
+
+  // Only after our own protection sleep: the configuration is not loaded yet (loading it counts the boot for
+  // the fail-safe boot loop detection), and RTC memory says this is a LightTracker Plus that went to sleep.
+  if (!protectSleep)
+    return;
+  float v = readVbat();
+  if (v > NO_BATTERY_V && v < LOW_RESUME_V)
+  {
+    Serial.printf("Battery %.2f V: still below %.2f V, sleeping %u min to protect it\n", v, LOW_RESUME_V, (unsigned)(LOW_SLEEP_S / 60));
+    pinMode(LT_PLUS_RADIO_VCC, OUTPUT);
+    digitalWrite(LT_PLUS_RADIO_VCC, LOW);
+    protectDeepSleep();
+  }
+  protectSleep = false;
+  Serial.printf("Battery %.2f V: resuming after low battery sleep\n", v);
+#endif
+}
+
+bool Battery::low()
+{
+  return available() && measured && vbat < LOW_WARN_V;
 }
 
 int Battery::percentFor(uint16_t mv)

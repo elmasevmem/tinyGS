@@ -14,6 +14,12 @@ namespace Battery {
   int   percent();     // estimated Li-ion charge 0-100, -1 if not available
   float socTemp();     // ESP32 internal temperature in degrees C
 
+  // Low battery protection (LightTracker Plus): below 3.40 V a warning, below 3.30 V (two readings in a row)
+  // the history is saved, the radio, OLED and WiFi are turned off and the board deep-sleeps. It wakes every
+  // 30 min, measures before WiFi and the configuration are started, and resumes only from 3.60 V (charging).
+  void  bootCheck();   // call first thing in setup()
+  bool  low();         // below the warning level
+
   // Battery history: one point every 5 min, last 48 h, kept in LittleFS on the "spiffs" partition
   // so it survives reboots and an empty battery. Points are in chronological order.
   int   percentFor(uint16_t mv);                         // estimated charge 0-100 for a voltage

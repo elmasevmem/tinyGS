@@ -32,7 +32,7 @@ static String batteryString()
 {
   if (!Battery::available() || Battery::percent() < 0)
     return "-";
-  return String(Battery::voltage(), 2) + " V (" + String(Battery::percent()) + "%)";
+  return String(Battery::voltage(), 2) + " V (" + String(Battery::percent()) + "%)" + (Battery::low() ? " <span class='R'>LOW</span>" : "");
 }
 
 // "01.12 19:22 (up 1d 03:12)": local boot time and uptime (no commas: used in the refresh data).
@@ -996,6 +996,11 @@ void ConfigManager::parseAdvancedConf()
   if (doc.containsKey(F("lowPower")))
   {
     advancedConf.lowPower = doc["lowPower"];
+  }
+
+  if (doc.containsKey(F("batteryProtect")))
+  {
+    advancedConf.batteryProtect = doc["batteryProtect"];
   }
 }
 
