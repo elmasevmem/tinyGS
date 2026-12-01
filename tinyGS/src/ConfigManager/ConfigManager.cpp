@@ -25,6 +25,7 @@
 #include "../Mqtt/MQTT_credentials.h"
 #include "ArduinoJson.h"
 #include "../Battery/Battery.h"
+#include <esp_timer.h>
 
 // "3.95 V (72%)", or "-" when there is no battery reading (no commas: used in the refresh data)
 static String batteryString()
@@ -32,6 +33,31 @@ static String batteryString()
   if (!Battery::available() || Battery::percent() < 0)
     return "-";
   return String(Battery::voltage(), 2) + " V (" + String(Battery::percent()) + "%)";
+}
+
+// "01.12 19:22 (up 1d 03:12)": local boot time and uptime (no commas: used in the refresh data).
+// Uptime comes from the 64-bit esp_timer, because millis() wraps after 49.7 days.
+// The boot time is fixed the first time the clock is synced, so later NTP corrections do not move it.
+static String bootString()
+{
+  uint32_t up = (uint32_t)(esp_timer_get_time() / 1000000);
+  char upBuf[24];
+  if (up >= 86400)
+    snprintf(upBuf, sizeof(upBuf), "%lud %02lu:%02lu", (unsigned long)(up / 86400), (unsigned long)(up % 86400 / 3600), (unsigned long)(up % 3600 / 60));
+  else
+    snprintf(upBuf, sizeof(upBuf), "%02lu:%02lu", (unsigned long)(up / 3600), (unsigned long)(up % 3600 / 60));
+
+  static time_t bootEpoch = 0;
+  time_t now = time(NULL);
+  if (bootEpoch == 0 && now > 1600000000)   // clock synced
+    bootEpoch = now - up;
+  if (bootEpoch == 0)
+    return "up " + String(upBuf);
+
+  struct tm* t = localtime(&bootEpoch);
+  char buf[48];
+  snprintf(buf, sizeof(buf), "%02d.%02d %02d:%02d (up %s)", t->tm_mday, t->tm_mon + 1, t->tm_hour, t->tm_min, upBuf);
+  return String(buf);
 }
 #if ARDUINOJSON_USE_LONG_LONG == 0 && !PLATFORMIO
 #error "Using Arduino IDE is not recommended, please follow this guide https://github.com/G4lile0/tinyGS/wiki/Arduino-IDE or edit /ArduinoJson/src/ArduinoJson/Configuration.hpp and amend to #define ARDUINOJSON_USE_LONG_LONG 1 around line 68"
@@ -345,11 +371,12 @@ void ConfigManager::handleDashboard()
   s += "<tr><td>Frequency error </td><td>" + String(status.lastPacketInfo.frequencyerror) + "</td></tr>";
   s += "<tr><td colspan=\"2\" style=\"text-align:center;\">" + String(status.lastPacketInfo.crc_error ? "CRC ERROR!" : "") + "</td></tr>";
   s += F("</table></div>");
-  // power card (refreshed by the page script through the pwbat / pwtemp cell ids)
+  // power card (refreshed by the page script through the pwbat / pwtemp / pwboot cell ids)
   s += F("<div class=\"card\"><h3>Power</h3><table id=\"power\">");
   if (Battery::available())
     s += "<tr><td>Battery </td><td id=\"pwbat\">" + batteryString() + "</td></tr>";
   s += "<tr><td>SoC temp. </td><td id=\"pwtemp\">" + String(Battery::socTemp(), 1) + " &deg;C</td></tr>";
+  s += "<tr><td>Boot time </td><td id=\"pwboot\">" + bootString() + "</td></tr>";
   s += F("</table></div>");
   s += FPSTR(IOTWEBCONF_CONSOLE_BODY_INNER);
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
@@ -586,9 +613,10 @@ else {
   data_string += String(status.lastPacketInfo.frequencyerror) + ",";
   data_string += String(status.lastPacketInfo.crc_error ? "CRC ERROR!" : "");
 
-  // power data (for pwbat / pwtemp cell ids)
+  // power data (for pwbat / pwtemp / pwboot cell ids)
   data_string += "," + batteryString() + ",";
-  data_string += String(Battery::socTemp(), 1) + " &deg;C";
+  data_string += String(Battery::socTemp(), 1) + " &deg;C,";
+  data_string += bootString();
 
 
   server.sendContent(data_string + "\n");
