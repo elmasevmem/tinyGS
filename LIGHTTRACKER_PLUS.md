@@ -11,7 +11,7 @@ This fork adds the **QRP Labs LightTracker Plus 1.0** (ESP32-S3 + EBYTE E22-400M
 | `tinyGS/src/Radio/Radio.cpp` | Powers the E22 module through GPIO21 before the radio is initialised (only for this board). "Radio failed" logs now include the source line, satellite, mode and frequency, and the failing call is no longer executed twice. |
 | `tinyGS/src/OTA/OTA.cpp` | Updates from the TinyGS update server are disabled for this board (the official build does not support it). |
 | `tinyGS/src/Display/Display.cpp` / `.h`, `tinyGS/tinyGS.ino` | Battery saving: the OLED turns off after 60 s; a short press on BOOT turns it back on (the next press changes the page as before). Only for this board. |
-| `tinyGS/src/Battery/Battery.cpp` / `.h` | Battery voltage (GPIO1, factor ×6.78) and SoC temperature, measured every 30 s. Shown on the first OLED page and in a "Power" card on the web dashboard (refreshed every 5 s), together with the boot time and uptime (to spot unexpected reboots). |
+| `tinyGS/src/Battery/Battery.cpp` / `.h` | Battery voltage (GPIO1, factor ×6.78) and SoC temperature, measured every 30 s. Shown on the first OLED page and in a "Power" card on the web dashboard (refreshed every 5 s), together with the boot time and uptime (to spot unexpected reboots). A "Battery history" chart below it shows voltage and estimated charge over time (one point every 5 min, last 48 h, from `/bat`), with a "Since full" view and the discharge rate. The history is kept in LittleFS on the otherwise unused `spiffs` partition, so it survives reboots and an empty battery; the partition is formatted on first use. |
 | `tinyGS/src/Mqtt/MQTT_Client.cpp` | The "Invalid frequency" log now shows the rejected frequency. |
 
 ## Pinout

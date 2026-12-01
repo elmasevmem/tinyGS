@@ -3,6 +3,8 @@
 */
 #include "Battery.h"
 #include "../ConfigManager/ConfigManager.h"
+#include "../Logger/Logger.h"
+#include <LittleFS.h>
 
 namespace {
   // LightTracker Plus 1.0: battery divider on GPIO1 (lightaprs/LightTracker-Plus-1.0 All_Modules_Test.ino).
@@ -19,6 +21,82 @@ namespace {
   float    temp = 0;
   uint32_t lastRead = 0;
   bool     measured = false;
+
+  // ---- history ----
+  const uint32_t HIST_INTERVAL_S = 300;          // one point every 5 min
+  const size_t   HIST_LEN        = 576;          // 48 h
+  const uint8_t  HIST_SAVE_EVERY = 6;            // write to flash every 30 min ...
+  const uint16_t HIST_SAVE_LOW_MV = 3400;        // ... or at every point when the battery is low
+  const uint32_t HIST_MAGIC      = 0x42484931;   // "BHI1"
+  const char*    HIST_FILE       = "/bathist.bin";
+
+  struct __attribute__((packed)) HistPoint { uint32_t t; uint16_t mv; };
+  HistPoint hist[HIST_LEN];
+  size_t   histHead = 0;     // index of the oldest point
+  size_t   histCount = 0;
+  uint8_t  unsaved = 0;
+  bool     fsReady = false;
+  bool     histLoaded = false;
+
+  void histLoad()
+  {
+    histLoaded = true;
+    // "spiffs" is the partition label in tinygs_4M_partition_table.csv; it is unused otherwise, format it on first use
+    fsReady = LittleFS.begin(true, "/littlefs", 4, "spiffs");
+    if (!fsReady) {
+      Log::console(PSTR("Battery history: could not mount the flash file system, history is kept in RAM only"));
+      return;
+    }
+    File f = LittleFS.open(HIST_FILE, "r");
+    if (!f) return;
+    uint32_t magic = 0; uint16_t n = 0;
+    if (f.read((uint8_t*)&magic, 4) == 4 && magic == HIST_MAGIC && f.read((uint8_t*)&n, 2) == 2 && n <= HIST_LEN) {
+      if (f.read((uint8_t*)hist, n * sizeof(HistPoint)) == n * sizeof(HistPoint)) {
+        histHead = 0;
+        histCount = n;
+      }
+    }
+    f.close();
+    Log::console(PSTR("Battery history: %u points loaded"), (unsigned)histCount);
+  }
+
+  void histSave()
+  {
+    unsaved = 0;
+    if (!fsReady) return;
+    File f = LittleFS.open(HIST_FILE, "w");
+    if (!f) return;
+    uint32_t magic = HIST_MAGIC; uint16_t n = histCount;
+    f.write((const uint8_t*)&magic, 4);
+    f.write((const uint8_t*)&n, 2);
+    for (size_t i = 0; i < histCount; i++)       // write in chronological order
+      f.write((const uint8_t*)&hist[(histHead + i) % HIST_LEN], sizeof(HistPoint));
+    f.close();
+  }
+
+  void histRecord(float v)
+  {
+    time_t now = time(NULL);
+    if (now < 1600000000) return;                // clock not synced yet
+    if (histCount > 0) {
+      uint32_t last = hist[(histHead + histCount - 1) % HIST_LEN].t;
+      if ((uint32_t)now < last) {                // clock went backwards: drop the history
+        histHead = histCount = 0;
+      } else if ((uint32_t)now - last < HIST_INTERVAL_S) {
+        return;
+      }
+    }
+    HistPoint p = { (uint32_t)now, (uint16_t)(v * 1000.0f + 0.5f) };
+    if (histCount < HIST_LEN) {
+      hist[(histHead + histCount) % HIST_LEN] = p;
+      histCount++;
+    } else {
+      hist[histHead] = p;
+      histHead = (histHead + 1) % HIST_LEN;
+    }
+    if (++unsaved >= HIST_SAVE_EVERY || p.mv < HIST_SAVE_LOW_MV)
+      histSave();
+  }
 
   // Typical 18650 Li-ion resting voltage -> charge %
   const float curveV[] = { 3.30f, 3.50f, 3.60f, 3.70f, 3.80f, 3.90f, 4.00f, 4.10f, 4.20f };
@@ -63,6 +141,10 @@ void Battery::update()
   else
     vbat = 0.75f * vbat + 0.25f * v;
   measured = true;
+
+  if (!histLoaded)
+    histLoad();
+  histRecord(vbat);
 }
 
 float Battery::voltage()
@@ -70,17 +152,42 @@ float Battery::voltage()
   return measured ? vbat : 0;
 }
 
+int Battery::percentFor(uint16_t mv)
+{
+  float v = mv / 1000.0f;
+  const int n = sizeof(curveV) / sizeof(curveV[0]);
+  if (v <= curveV[0]) return 0;
+  if (v >= curveV[n - 1]) return 100;
+  for (int i = 1; i < n; i++)
+    if (v < curveV[i])
+      return curveP[i - 1] + (int)((v - curveV[i - 1]) / (curveV[i] - curveV[i - 1]) * (curveP[i] - curveP[i - 1]));
+  return 100;
+}
+
 int Battery::percent()
 {
   if (!available() || !measured)
     return -1;
-  const int n = sizeof(curveV) / sizeof(curveV[0]);
-  if (vbat <= curveV[0]) return 0;
-  if (vbat >= curveV[n - 1]) return 100;
-  for (int i = 1; i < n; i++)
-    if (vbat < curveV[i])
-      return curveP[i - 1] + (int)((vbat - curveV[i - 1]) / (curveV[i] - curveV[i - 1]) * (curveP[i] - curveP[i - 1]));
-  return 100;
+  return percentFor((uint16_t)(vbat * 1000.0f + 0.5f));
+}
+
+size_t Battery::historyCount()
+{
+  return histCount;
+}
+
+bool Battery::historyPoint(size_t i, uint32_t& epoch, uint16_t& mv)
+{
+  if (i >= histCount) return false;
+  const HistPoint& p = hist[(histHead + i) % HIST_LEN];
+  epoch = p.t;
+  mv = p.mv;
+  return true;
+}
+
+uint32_t Battery::historyInterval()
+{
+  return HIST_INTERVAL_S;
 }
 
 float Battery::socTemp()

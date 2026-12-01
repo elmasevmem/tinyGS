@@ -13,6 +13,13 @@ namespace Battery {
   float voltage();     // battery voltage in V, 0 if not available / not measured yet
   int   percent();     // estimated Li-ion charge 0-100, -1 if not available
   float socTemp();     // ESP32 internal temperature in degrees C
+
+  // Battery history: one point every 5 min, last 48 h, kept in LittleFS on the "spiffs" partition
+  // so it survives reboots and an empty battery. Points are in chronological order.
+  int   percentFor(uint16_t mv);                         // estimated charge 0-100 for a voltage
+  size_t historyCount();
+  bool  historyPoint(size_t i, uint32_t& epoch, uint16_t& mv);
+  uint32_t historyInterval();                            // seconds between points
 }
 
 #endif

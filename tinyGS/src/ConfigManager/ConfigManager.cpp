@@ -135,6 +135,7 @@ ConfigManager::ConfigManager()
   server.on(RESTART_URL, [this] { handleRestart(); });
   server.on(REFRESH_CONSOLE_URL, [this] { handleRefreshConsole(); });
   server.on(REFRESH_WORLDMAP_URL, [this] { handleRefreshWorldmap(); });
+  server.on(BATTERY_URL, [this] { handleBatteryHistory(); });
   setupUpdateServer(
       [this](const char *updatePath) { httpUpdater.setup(&server, updatePath); },
       [this](const char *userName, char *password) { httpUpdater.updateCredentials(userName, password); });
@@ -242,6 +243,8 @@ void ConfigManager::handleDashboard()
   s += "<style>" + String(FPSTR(IOTWEBCONF_DASHBOARD_STYLE_INNER)) + "</style>";
   s += "<script>" + String(FPSTR(IOTWEBCONF_CONSOLE_SCRIPT)) + "</script>";
   s += "<script>" + String(FPSTR(IOTWEBCONF_WORLDMAP_SCRIPT)) + "</script>";
+  if (Battery::available())
+    s += "<script>" + String(FPSTR(BATTERY_HISTORY_SCRIPT)) + "</script>";
   s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
   s += FPSTR(IOTWEBCONF_DASHBOARD_BODY_INNER);
   s += "<div><img src=\"" + String(LOGO_URL) + "\"></div><br/>";
@@ -378,6 +381,8 @@ void ConfigManager::handleDashboard()
   s += "<tr><td>SoC temp. </td><td id=\"pwtemp\">" + String(Battery::socTemp(), 1) + " &deg;C</td></tr>";
   s += "<tr><td>Boot time </td><td id=\"pwboot\">" + bootString() + "</td></tr>";
   s += F("</table></div>");
+  if (Battery::available())
+    s += FPSTR(BATTERY_HISTORY_BLOCK);
   s += FPSTR(IOTWEBCONF_CONSOLE_BODY_INNER);
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
   s += FPSTR(IOTWEBCONF_HTML_END);
@@ -623,6 +628,39 @@ else {
 
   server.sendContent("");
   server.client().stop();
+}
+
+// Battery history as JSON: {"now":epoch,"iv":seconds,"p":[[epoch,mV,percent],...]}, oldest first
+void ConfigManager::handleBatteryHistory()
+{
+  if (getState() == IOTWEBCONF_STATE_ONLINE)
+  {
+    // -- Authenticate
+    if (!server.authenticate(IOTWEBCONF_ADMIN_USER_NAME, getApPasswordParameter()->valueBuffer))
+    {
+      IOTWEBCONF_DEBUG_LINE(F("Requesting authentication."));
+      server.requestAuthentication();
+      return;
+    }
+  }
+
+  server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, F("application/json"), "");
+
+  String chunk = "{\"now\":" + String((uint32_t)time(NULL)) + ",\"iv\":" + String(Battery::historyInterval()) + ",\"p\":[";
+  size_t n = Battery::historyCount();
+  for (size_t i = 0; i < n; i++)
+  {
+    uint32_t t; uint16_t mv;
+    if (!Battery::historyPoint(i, t, mv)) break;
+    if (i) chunk += ",";
+    chunk += "[" + String(t) + "," + String(mv) + "," + String(Battery::percentFor(mv)) + "]";
+    if (chunk.length() > 1000) { server.sendContent(chunk); chunk = ""; }
+  }
+  chunk += "]}";
+  server.sendContent(chunk);
+  server.sendContent("");
 }
 
 void ConfigManager::handleRestart()

@@ -59,6 +59,7 @@ constexpr auto UPDATE_URL = "/firmware";
 constexpr auto RESTART_URL = "/restart";
 constexpr auto REFRESH_CONSOLE_URL = "/cs";
 constexpr auto REFRESH_WORLDMAP_URL = "/wm";
+constexpr auto BATTERY_URL = "/bat";
 
 const char TITLE_TEXT[] PROGMEM = "TinyGS Configuration";
 
@@ -300,6 +301,7 @@ private:
   void handleDashboard();
   void handleRefreshConsole();
   void handleRefreshWorldmap();
+  void handleBatteryHistory();
   void handleBoardTemplateRequest();
   void handleRestart();
   bool formValidator(iotwebconf2::WebRequestWrapper *);

@@ -84,5 +84,47 @@ const char ADVANCED_CONFIG_SCRIPT[] PROGMEM =
     "function tableDoneHandler(btn){var tbd=document.getElementById('current-table'); var ds=tableDictString(tbd); current_ctrl.value=ds; document.getElementById('dt-' + current_id).remove(); current_ctrl=null; current_id=null; }" 
     "function editElementDict(ed){if (current_ctrl===null){var ph=ed.getAttribute('placeholder'); var dstring = ed.value!='' ? ed.value : ph; if(dstring !== ''){ current_id=ed.id; var dict = JSON.parse(dstring); var tblhtml = '<div id=""dt-' + current_id + '"">' + dictTable(dict) + '<input type=""button"" value=""Done ' + current_id + '"" onclick=""tableDoneHandler()"" style=""height:35px;width:100px;background-color:lightblue;""></div>'; ed.insertAdjacentHTML('afterend', tblhtml); current_ctrl=ed; } } }"
     "var current_id, current_ctrl=null; window.addEventListener('load', function() {setup_click('board_template'); setup_click('modem_startup');});";
+// Battery history chart on the dashboard (boards with a battery reading, see Battery.cpp). Data comes from BATTERY_URL.
+const char BATTERY_HISTORY_SCRIPT[] PROGMEM = R"~~(var bh={d:null,r:'full'};
+function bh2(n){return ('0'+n).slice(-2);}
+function bhT(t,dt){var d=new Date(t*1000);var s=bh2(d.getHours())+':'+bh2(d.getMinutes());return dt?bh2(d.getDate())+'.'+bh2(d.getMonth()+1)+' '+s:s;}
+function bhDur(s){s=Math.max(0,Math.round(s/60));var h=Math.floor(s/60),m=s%60;return (h?h+'h ':'')+m+'m';}
+function bhSel(p,r){
+ if(!p.length)return{p:[],n:'No history yet: the first point is recorded a few minutes after the clock is synced.'};
+ var now=p[p.length-1][0];
+ if(r=='full'){var i=-1;for(var k=p.length-1;k>=0;k--){if(p[k][1]>=4150){i=k;break;}}
+  if(i<0)return{p:p,n:'No full charge (4.15 V or more) in the last 48 h, showing everything.'};
+  if(i==p.length-1)return{p:p.filter(function(x){return x[0]>=now-6*3600;}),n:'The battery is full or charging now, showing the last 6 h.'};
+  var j=i,m=i;while(j>0&&p[j-1][1]>=4150){j--;if(p[j][1]>=p[m][1])m=j;}
+  return{p:p.slice(m),n:''};}
+ var h=parseInt(r);return{p:p.filter(function(x){return x[0]>=now-h*3600;}),n:''};}
+function bhDraw(){
+ var el=document.getElementById('bhsvg');if(!el||!bh.d)return;
+ var bs=document.querySelectorAll('#bhbtn button');for(var b=0;b<bs.length;b++){bs[b].style.opacity=bs[b].getAttribute('data-r')==bh.r?'1':'0.5';}
+ var s=bhSel(bh.d.p,bh.r),p=s.p,W=600,H=280,L=58,R=58,T=22,B=40,pw=W-L-R,ph=H-T-B,vmin=3.2,vmax=4.3;
+ var o='<rect x="'+L+'" y="'+T+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#ccc"/>';
+ for(var v=3.2;v<4.31;v+=0.2){var y=T+ph-(v-vmin)/(vmax-vmin)*ph;o+='<line x1="'+L+'" x2="'+(L+pw)+'" y1="'+y+'" y2="'+y+'" stroke="#eee"/><text x="'+(L-6)+'" y="'+(y+6)+'" text-anchor="end" fill="#1f6feb">'+v.toFixed(1)+'</text>';}
+ for(var q=0;q<=100;q+=25){var y2=T+ph-q/100*ph;o+='<text x="'+(L+pw+6)+'" y="'+(y2+6)+'" fill="#c0601a">'+q+'%</text>';}
+ o+='<text x="'+L+'" y="'+(T-6)+'" fill="#1f6feb">V</text><text x="'+(L+pw)+'" y="'+(T-6)+'" text-anchor="end" fill="#c0601a">%</text>';
+ var sum='';
+ if(p.length){
+  var t0=p[0][0],t1=p[p.length-1][0];if(t1==t0)t1=t0+1;var dt=(t1-t0)>20*3600,gap=3*bh.d.iv;
+  for(var k=0;k<=4;k++){var tt=t0+(t1-t0)*k/4,x=L+pw*k/4;o+='<text x="'+x+'" y="'+(H-12)+'" text-anchor="'+(k==0?'start':k==4?'end':'middle')+'">'+bhT(tt,dt)+'</text>';}
+  var pv='',pp='';
+  for(var i=0;i<p.length;i++){var x2=L+(p[i][0]-t0)/(t1-t0)*pw,yv=T+ph-(Math.min(vmax,Math.max(vmin,p[i][1]/1000))-vmin)/(vmax-vmin)*ph,yp=T+ph-p[i][2]/100*ph,c=(i==0||p[i][0]-p[i-1][0]>gap)?'M':'L';
+   pv+=c+x2.toFixed(1)+' '+yv.toFixed(1);pp+=c+x2.toFixed(1)+' '+yp.toFixed(1);}
+  o+='<path d="'+pp+'" fill="none" stroke="#c0601a" stroke-width="1.5" stroke-dasharray="5 3"/><path d="'+pv+'" fill="none" stroke="#1f6feb" stroke-width="2"/>';
+  var a=p[0],z=p[p.length-1],d=z[0]-a[0],dp=z[2]-a[2];
+  sum='From <b>'+(a[1]/1000).toFixed(2)+' V ('+a[2]+'%)</b> at '+bhT(a[0],true)+' to <b>'+(z[1]/1000).toFixed(2)+' V ('+z[2]+'%)</b> at '+bhT(z[0],true)+': ';
+  if(d>0){sum+=(dp>=0?'+':'')+dp+'% in '+bhDur(d);var rt=dp/(d/3600);
+   if(d>=3600){sum+=' ('+(rt>=0?'+':'')+rt.toFixed(1)+'%/h)';if(bh.r=='full'&&rt<-0.1&&z[2]>0)sum+=', about '+bhDur(z[2]/-rt*3600)+' left at this rate';}}
+  else sum+='only one point so far';
+  sum+='.';}
+ el.innerHTML=o;
+ document.getElementById('bhsum').innerHTML=(s.n?'<i>'+s.n+'</i><br>':'')+sum;}
+function bhSet(r){bh.r=r;bhDraw();return false;}
+function bhLoad(){var x=new XMLHttpRequest();x.onreadystatechange=function(){if(x.readyState==4&&x.status==200){try{bh.d=JSON.parse(x.responseText);bhDraw();}catch(e){}}};x.open('GET','bat',true);x.send();setTimeout(bhLoad,300000);}
+window.addEventListener('load',bhLoad);)~~";
+const char BATTERY_HISTORY_BLOCK[] PROGMEM = R"~~(<div style="max-width:640px;margin:10px auto;border:3px groove;border-radius:0.3rem;padding:10px;font-family:Arial;"><h3>Battery history</h3><div id="bhbtn"><button data-r="full" onclick="return bhSet('full')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">Since full</button><button data-r="6" onclick="return bhSet('6')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">6 h</button><button data-r="24" onclick="return bhSet('24')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">24 h</button><button data-r="48" onclick="return bhSet('48')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">48 h</button></div><svg id="bhsvg" viewBox="0 0 600 280" style="width:100%;height:auto;font-size:18px;font-family:Arial;"></svg><div id="bhsum" style="font-size:0.9em;text-align:left;"></div><div style="font-size:0.8em;color:#666;text-align:left;">Blue: voltage (left axis). Orange, dashed: estimated charge (right axis). One point every 5 min, last 48 h.</div></div>)~~";
 const char IOTWEBCONF_WORLDMAP_SCRIPT[] PROGMEM  ="var wmx=null,wmt;function wmf(p){var sp,mc,gs,lp;clearTimeout(wmt);wmx=new XMLHttpRequest();wmx.onreadystatechange=function() {if(wmx.readyState==4&&x.status==200){var wma=wmx.responseText;var wmp = wma.split(',');sp=document.getElementById('wmsatpos');sp.setAttribute('cx', wmp[0]);sp.setAttribute('cy', wmp[1]);mc=document.getElementById('modemconfig');for(let r=0;r<6;r++){mc.rows[r].cells[1].innerHTML=wmp[r+2]};if(wmp[2]=='LoRa'){mc.rows[3].cells[0].innerHTML='Spreading Factor ';mc.rows[4].cells[0].innerHTML='Coding Rate ';}else{mc.rows[3].cells[0].innerHTML='Bitrate ';mc.rows[4].cells[0].innerHTML='Frequency dev ';};gs=document.getElementById('gsstatus');for(let r=0;r<6;r++){gs.rows[r].cells[1].innerHTML=wmp[r+8];};sd=document.getElementById('satdata');for(let r=0;r<6;r++){sd.rows[r].cells[1].innerHTML=wmp[r+14];};lp=document.getElementById('lastpacket');for(let r=0;r<4;r++){lp.rows[r].cells[1].innerHTML=wmp[r+20];};lp.rows[4].cells[0].innerHTML=wmp[24];var pb=document.getElementById('pwbat');if(pb&&wmp[25]!==undefined)pb.innerHTML=wmp[25];var pt=document.getElementById('pwtemp');if(pt&&wmp[26]!==undefined)pt.innerHTML=wmp[26];var pbt=document.getElementById('pwboot');if(pbt&&wmp[27]!==undefined)pbt.innerHTML=wmp[27];}};wmx.open('GET','wm',true);wmx.send();wmt=setTimeout(wmf,5000);return false;}window.addEventListener('load', wmf);";
 const char IOTWEBCONF_CONFIG_STYLE_INNER[] PROGMEM = " fieldset[id='Board config'] div:nth-of-type(3) ~ div { display:none}";
