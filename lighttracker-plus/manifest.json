@@ -1,0 +1,24 @@
+{
+ "builds": [
+  {
+   "name": "main",
+   "title": "LightTracker Plus (recommended)",
+   "commit": "c6f0264",
+   "date": "2026-12-01",
+   "notes": "Board support, 410 MHz limit, OLED auto-off, battery voltage and history, low battery protection, station options, station performance, update from GitHub.",
+   "file": "tinygs-lighttracker-plus-firmware.bin",
+   "size": 1676400,
+   "sha256": "4f54095b33a7fe4e01175da7c868517555b7fa2de782db4238b7f0da2c9941ba"
+  },
+  {
+   "name": "400mhz-test",
+   "title": "400-410 MHz diagnostic (test only)",
+   "commit": "85eced5",
+   "date": "2026-11-30",
+   "notes": "Old test build without the newer features. Below 410 MHz the radio fails with -706: the SX1268 rejects these frequencies. Only for reference.",
+   "file": "tinygs-lighttracker-400mhz-test-firmware.bin",
+   "size": 1519424,
+   "sha256": "c8e1486b146f684303efae62b73d976f0f66c8c6fe396a0a1c7010e918178a13"
+  }
+ ]
+}
