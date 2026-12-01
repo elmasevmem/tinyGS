@@ -126,5 +126,54 @@ function bhSet(r){bh.r=r;bhDraw();return false;}
 function bhLoad(){var x=new XMLHttpRequest();x.onreadystatechange=function(){if(x.readyState==4&&x.status==200){try{bh.d=JSON.parse(x.responseText);bhDraw();}catch(e){}}};x.open('GET','bat',true);x.send();setTimeout(bhLoad,300000);}
 window.addEventListener('load',bhLoad);)~~";
 const char BATTERY_HISTORY_BLOCK[] PROGMEM = R"~~(<div style="max-width:640px;margin:10px auto;border:3px groove;border-radius:0.3rem;padding:10px;font-family:Arial;"><h3>Battery history</h3><div id="bhbtn"><button data-r="full" onclick="return bhSet('full')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">Since full</button><button data-r="6" onclick="return bhSet('6')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">6 h</button><button data-r="24" onclick="return bhSet('24')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">24 h</button><button data-r="48" onclick="return bhSet('48')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">48 h</button></div><svg id="bhsvg" viewBox="0 0 600 280" style="width:100%;height:auto;font-size:18px;font-family:Arial;"></svg><div id="bhsum" style="font-size:0.9em;text-align:left;"></div><div style="font-size:0.8em;color:#666;text-align:left;">Blue: voltage (left axis). Orange, dashed: estimated charge (right axis). One point every 5 min, last 48 h.</div></div>)~~";
+// Station performance on the dashboard (noise floor chart, packets per day, next passes, last packets). Data from PERF_URL.
+const char PERF_SCRIPT[] PROGMEM = R"~~(var pf={d:null,r:'24'};
+function pf2(n){return ('0'+n).slice(-2);}
+function pfT(t,dt){var d=new Date(t*1000);var s=pf2(d.getHours())+':'+pf2(d.getMinutes());return dt?pf2(d.getDate())+'.'+pf2(d.getMonth()+1)+' '+s:s;}
+function pfDur(s){s=Math.max(0,Math.round(s/60));var h=Math.floor(s/60),m=s%60;return (h?h+'h ':'')+m+'m';}
+function pfEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function pfNoise(){
+ var el=document.getElementById('pfsvg');if(!el||!pf.d)return;
+ var bs=document.querySelectorAll('#pfbtn button');for(var b=0;b<bs.length;b++){bs[b].style.opacity=bs[b].getAttribute('data-r')==pf.r?'1':'0.5';}
+ var all=pf.d.noise,now=all.length?all[all.length-1][0]:0,h=parseInt(pf.r),p=all.filter(function(x){return x[0]>=now-h*3600;});
+ var W=600,H=240,L=58,R=20,T=22,B=40,pw=W-L-R,ph=H-T-B;
+ if(!p.length){el.innerHTML='<text x="300" y="120" text-anchor="middle" fill="#666">No noise floor data yet</text>';document.getElementById('pfnsum').innerHTML='';return;}
+ var mn=1e9,mx=-1e9,sum=0;for(var i=0;i<p.length;i++){var v=p[i][1]/10;mn=Math.min(mn,v);mx=Math.max(mx,v);sum+=v;}
+ var lo=Math.floor((mn-1)/5)*5,hi=Math.ceil((mx+1)/5)*5;if(hi-lo<10){lo-=5;hi+=5;}
+ var o='<rect x="'+L+'" y="'+T+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#ccc"/>';
+ var st=(hi-lo)>20?10:5;
+ for(var v2=lo;v2<=hi;v2+=st){var y=T+ph-(v2-lo)/(hi-lo)*ph;o+='<line x1="'+L+'" x2="'+(L+pw)+'" y1="'+y+'" y2="'+y+'" stroke="#eee"/><text x="'+(L-6)+'" y="'+(y+6)+'" text-anchor="end" fill="#2a7d2e">'+v2+'</text>';}
+ o+='<text x="'+L+'" y="'+(T-6)+'" fill="#2a7d2e">dBm</text>';
+ var t0=p[0][0],t1=p[p.length-1][0];if(t1==t0)t1=t0+1;var dt=(t1-t0)>20*3600,nk=dt?2:4,gap=3*pf.d.iv;
+ for(var k=0;k<=nk;k++){var tt=t0+(t1-t0)*k/nk,x=L+pw*k/nk;o+='<text x="'+x+'" y="'+(H-12)+'" text-anchor="'+(k==0?'start':k==nk?'end':'middle')+'">'+pfT(tt,dt)+'</text>';}
+ var d='';for(var j=0;j<p.length;j++){var x2=L+(p[j][0]-t0)/(t1-t0)*pw,y2=T+ph-(p[j][1]/10-lo)/(hi-lo)*ph;d+=((j==0||p[j][0]-p[j-1][0]>gap)?'M':'L')+x2.toFixed(1)+' '+y2.toFixed(1);}
+ o+='<path d="'+d+'" fill="none" stroke="#2a7d2e" stroke-width="2"/>';
+ el.innerHTML=o;
+ document.getElementById('pfnsum').innerHTML='Average <b>'+(sum/p.length).toFixed(1)+' dBm</b>, lowest '+mn.toFixed(1)+', highest '+mx.toFixed(1)+' dBm. Lower is better: a rise means local interference.';}
+function pfTables(){
+ var d=pf.d;if(!d)return;
+ var days=d.days,today=days.length?days[days.length-1]:null,nowD=new Date(),ymd=nowD.getFullYear()*10000+(nowD.getMonth()+1)*100+nowD.getDate();
+ var tOk=0,tBad=0,wOk=0,wBad=0;
+ for(var i=0;i<days.length;i++){var dd=days[i];var dy=new Date(Math.floor(dd[0]/10000),Math.floor(dd[0]/100)%100-1,dd[0]%100);if((nowD-dy)/86400000<7){wOk+=dd[1];wBad+=dd[2];}if(dd[0]==ymd){tOk=dd[1];tBad=dd[2];}}
+ var s='<table class="pft"><tr><th></th><th>Packets</th><th>CRC errors</th></tr><tr><td>Today</td><td>'+tOk+'</td><td>'+tBad+'</td></tr><tr><td>Last 7 days</td><td>'+wOk+'</td><td>'+wBad+'</td></tr></table>';
+ if(days.length){s+='<div style="font-size:0.8em;color:#666">Packets per day (day of month):</div><div class="pfbars">';var mxd=1;for(var i2=0;i2<days.length;i2++)mxd=Math.max(mxd,days[i2][1]+days[i2][2]);
+  for(var i3=Math.max(0,days.length-14);i3<days.length;i3++){var e=days[i3],tot=e[1]+e[2],hgt=Math.round(tot/mxd*60);s+='<div class="pfbar" title="'+tot+' packets"><div style="height:'+(60-hgt)+'px"></div><div style="height:'+hgt+'px;background:#16A1E7"></div><span>'+(e[0]%100)+'</span><span>'+tot+'</span></div>';}
+  s+='</div>';}
+ document.getElementById('pfstats').innerHTML=s;
+ var ps=d.passes,n=Math.floor(Date.now()/1000),pp='<div><b>Next passes of '+pfEsc(d.sat)+'</b></div>';
+ if(!ps.length)pp+='<div style="color:#666">No pass in the next 24 h (or no orbit data for this satellite).</div>';
+ else{pp+='<table class="pft"><tr><th>Start</th><th>Duration</th><th>Max elevation</th></tr>';for(var q=0;q<ps.length;q++){var a=ps[q];pp+='<tr><td>'+(a[0]<=n+60&&(a[1]==0||a[1]>n)?'<b>now</b>':pfT(a[0],true))+'</td><td>'+(a[1]?pfDur(a[1]-a[0]):'-')+'</td><td>'+a[2]+'&deg; at '+pfT(a[3],false)+'</td></tr>';}pp+='</table>';}
+ document.getElementById('pfpass').innerHTML=pp;
+ var pk=d.pk,t='<div><b>Last packets</b></div>';
+ if(!pk.length)t+='<div style="color:#666">No packet received yet.</div>';
+ else{t+='<div style="overflow-x:auto"><table class="pft" style="font-size:0.8em"><tr><th>Time</th><th>Satellite</th><th>RSSI</th><th>SNR</th><th>&Delta;f (Hz)</th><th>CRC</th></tr>';var td=new Date().toDateString();
+  for(var r=0;r<Math.min(pk.length,20);r++){var k2=pk[r];t+='<tr><td>'+pfT(k2[0],new Date(k2[0]*1000).toDateString()!=td)+'</td><td>'+pfEsc(k2[1])+'</td><td>'+(k2[2]/10).toFixed(1)+'</td><td>'+(k2[3]/10).toFixed(1)+'</td><td>'+k2[4]+'</td><td title="'+k2[5]+' bytes">'+(k2[6]?'<span class="R">error</span>':'<span class="G">ok</span>')+'</td></tr>';}
+  t+='</table></div>';}
+ document.getElementById('pfpk').innerHTML=t;}
+function pfSet(r){pf.r=r;pfNoise();return false;}
+function pfLoad(){var x=new XMLHttpRequest();x.onreadystatechange=function(){if(x.readyState==4&&x.status==200){try{pf.d=JSON.parse(x.responseText);pfNoise();pfTables();}catch(e){}}};x.open('GET','perf',true);x.send();setTimeout(pfLoad,120000);}
+window.addEventListener('load',pfLoad);)~~";
+const char PERF_BLOCK[] PROGMEM = R"~~(<style>.pft{margin:6px auto;border-collapse:collapse;font-size:0.85em;}.pft td,.pft th{padding:2px 6px;text-align:left;white-space:nowrap;}.pft tr:nth-child(even){background:#f3f3f3;}.pfbars{display:flex;justify-content:center;gap:2px;margin:8px 0;font-size:0.65em;}.pfbar{display:flex;flex-direction:column;align-items:center;flex:1 1 0;min-width:0;max-width:34px;}.pfbar div{width:70%;}.pfbar span{white-space:nowrap;}.pfsec{margin-top:12px;}</style>
+<div style="max-width:640px;margin:10px auto;border:3px groove;border-radius:0.3rem;padding:10px;font-family:Arial;"><h3>Station performance</h3><div><b>Noise floor</b></div><div id="pfbtn"><button data-r="6" onclick="return pfSet('6')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">6 h</button><button data-r="24" onclick="return pfSet('24')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">24 h</button><button data-r="48" onclick="return pfSet('48')" style="width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 10px;margin:2px;">48 h</button></div><svg id="pfsvg" viewBox="0 0 600 240" style="width:100%;height:auto;font-size:18px;font-family:Arial;"></svg><div id="pfnsum" style="font-size:0.9em;text-align:left;"></div><div id="pfstats" class="pfsec"></div><div id="pfpass" class="pfsec"></div><div id="pfpk" class="pfsec"></div><div style="font-size:0.8em;color:#666;text-align:left;margin-top:8px;">Noise floor: averaged every 5 min, last 48 h. Packets: last 50 and packets per day for 14 days. Passes: next 24 h of the current satellite, from its orbit data.</div></div>)~~";
 const char IOTWEBCONF_WORLDMAP_SCRIPT[] PROGMEM  ="var wmx=null,wmt;function wmf(p){var sp,mc,gs,lp;clearTimeout(wmt);wmx=new XMLHttpRequest();wmx.onreadystatechange=function() {if(wmx.readyState==4&&x.status==200){var wma=wmx.responseText;var wmp = wma.split(',');sp=document.getElementById('wmsatpos');sp.setAttribute('cx', wmp[0]);sp.setAttribute('cy', wmp[1]);mc=document.getElementById('modemconfig');for(let r=0;r<6;r++){mc.rows[r].cells[1].innerHTML=wmp[r+2]};if(wmp[2]=='LoRa'){mc.rows[3].cells[0].innerHTML='Spreading Factor ';mc.rows[4].cells[0].innerHTML='Coding Rate ';}else{mc.rows[3].cells[0].innerHTML='Bitrate ';mc.rows[4].cells[0].innerHTML='Frequency dev ';};gs=document.getElementById('gsstatus');for(let r=0;r<6;r++){gs.rows[r].cells[1].innerHTML=wmp[r+8];};sd=document.getElementById('satdata');for(let r=0;r<6;r++){sd.rows[r].cells[1].innerHTML=wmp[r+14];};lp=document.getElementById('lastpacket');for(let r=0;r<4;r++){lp.rows[r].cells[1].innerHTML=wmp[r+20];};lp.rows[4].cells[0].innerHTML=wmp[24];var pb=document.getElementById('pwbat');if(pb&&wmp[25]!==undefined)pb.innerHTML=wmp[25];var pt=document.getElementById('pwtemp');if(pt&&wmp[26]!==undefined)pt.innerHTML=wmp[26];var pbt=document.getElementById('pwboot');if(pbt&&wmp[27]!==undefined)pbt.innerHTML=wmp[27];}};wmx.open('GET','wm',true);wmx.send();wmt=setTimeout(wmf,5000);return false;}window.addEventListener('load', wmf);";
 const char IOTWEBCONF_CONFIG_STYLE_INNER[] PROGMEM = " fieldset[id='Board config'] div:nth-of-type(3) ~ div { display:none}";

@@ -5,6 +5,8 @@
 #include "../ConfigManager/ConfigManager.h"
 #include "../Logger/Logger.h"
 #include <LittleFS.h>
+#include "../Storage/Storage.h"
+#include "../Options/Options.h"
 #include <WiFi.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
@@ -58,12 +60,9 @@ namespace {
   void histLoad()
   {
     histLoaded = true;
-    // "spiffs" is the partition label in tinygs_4M_partition_table.csv; it is unused otherwise, format it on first use
-    fsReady = LittleFS.begin(true, "/littlefs", 4, "spiffs");
-    if (!fsReady) {
-      Log::console(PSTR("Battery history: could not mount the flash file system, history is kept in RAM only"));
+    fsReady = Storage::begin();
+    if (!fsReady)
       return;
-    }
     File f = LittleFS.open(HIST_FILE, "r");
     if (!f) return;
     uint32_t magic = 0; uint16_t n = 0;
@@ -175,7 +174,7 @@ void Battery::update()
     warned = false;
   }
   belowCutoff = (v > NO_BATTERY_V && v < LOW_CUTOFF_V) ? belowCutoff + 1 : 0;   // raw readings, so the smoothing cannot delay it
-  if (belowCutoff >= 2 && ConfigManager::getInstance().getBatteryProtect()) {
+  if (belowCutoff >= 2 && Options::batteryProtect() && ConfigManager::getInstance().getBatteryProtect()) {
     Log::console(PSTR("Battery %.2f V: below %.2f V, turning off radio, display and WiFi and sleeping. Charge the battery; the station resumes from %.2f V."), v, LOW_CUTOFF_V, LOW_RESUME_V);
     histSave();
     delay(500);   // let the log reach the console

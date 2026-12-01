@@ -28,6 +28,7 @@
 //@estbhan
 //04/08/2023
 #include "../BitCode/BitCode.h"
+#include "../Stats/Stats.h"
 
 #define CHECK_ERROR(errCode) { int16_t _e = (errCode); if (_e != RADIOLIB_ERR_NONE) { Log::console(PSTR("Radio failed, code %d (Radio.cpp:%d, %s %s @ %.4f MHz)\n Check that the configuration is valid for your board"), _e, __LINE__, status.modeminfo.satellite, status.modeminfo.modem_mode, status.modeminfo.frequency); status.radio_error=_e; return _e; } }
 
@@ -717,6 +718,8 @@ uint8_t Radio::listen()
     }
 
 //    status.lastPacketInfo.crc_error = false;
+    Stats::recordPacket(status.modeminfo.satellite, status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
+                        status.lastPacketInfo.frequencyerror, respLen, status.lastPacketInfo.crc_error);
     MQTT_Client::getInstance().queueRx(base64::encode(respFrame, respLen), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
   }
   else if (state == RADIOLIB_ERR_CRC_MISMATCH || status.lastPacketInfo.crc_error )

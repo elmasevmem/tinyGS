@@ -25,6 +25,8 @@
 #include "../Mqtt/MQTT_credentials.h"
 #include "ArduinoJson.h"
 #include "../Battery/Battery.h"
+#include "../Options/Options.h"
+#include "../Stats/Stats.h"
 #include <esp_timer.h>
 
 // "3.95 V (72%)", or "-" when there is no battery reading (no commas: used in the refresh data)
@@ -136,6 +138,8 @@ ConfigManager::ConfigManager()
   server.on(REFRESH_CONSOLE_URL, [this] { handleRefreshConsole(); });
   server.on(REFRESH_WORLDMAP_URL, [this] { handleRefreshWorldmap(); });
   server.on(BATTERY_URL, [this] { handleBatteryHistory(); });
+  server.on(PERF_URL, [this] { handlePerf(); });
+  server.on(OPTIONS_URL, [this] { handleOptions(); });
   setupUpdateServer(
       [this](const char *updatePath) { httpUpdater.setup(&server, updatePath); },
       [this](const char *userName, char *password) { httpUpdater.updateCredentials(userName, password); });
@@ -197,6 +201,7 @@ void ConfigManager::handleRoot()
 }
   s += "<button onclick=\"window.location.href='" + String(DASHBOARD_URL) + "';\">Station dashboard</button><br /><br />";
   s += "<button onclick=\"window.location.href='" + String(CONFIG_URL) + "';\">Configure parameters</button><br /><br />";
+  s += "<button onclick=\"window.location.href='" + String(OPTIONS_URL) + "';\">Station options</button><br /><br />";
   s += "<button onclick=\"window.location.href='" + String(UPDATE_URL) + "';\">Upload new version</button><br /><br />";
   s += "<button onclick=\"window.location.href='" + String(RESTART_URL) + "';\">Restart Station</button><br /><br />";
   
@@ -245,6 +250,7 @@ void ConfigManager::handleDashboard()
   s += "<script>" + String(FPSTR(IOTWEBCONF_WORLDMAP_SCRIPT)) + "</script>";
   if (Battery::available())
     s += "<script>" + String(FPSTR(BATTERY_HISTORY_SCRIPT)) + "</script>";
+  s += "<script>" + String(FPSTR(PERF_SCRIPT)) + "</script>";
   s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
   s += FPSTR(IOTWEBCONF_DASHBOARD_BODY_INNER);
   s += "<div><img src=\"" + String(LOGO_URL) + "\"></div><br/>";
@@ -383,7 +389,9 @@ void ConfigManager::handleDashboard()
   s += F("</table></div>");
   if (Battery::available())
     s += FPSTR(BATTERY_HISTORY_BLOCK);
+  s += FPSTR(PERF_BLOCK);
   s += FPSTR(IOTWEBCONF_CONSOLE_BODY_INNER);
+  s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(OPTIONS_URL) + "';\">Station options</button><br />";
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
   s += FPSTR(IOTWEBCONF_HTML_END);
 
@@ -661,6 +669,86 @@ void ConfigManager::handleBatteryHistory()
   chunk += "]}";
   server.sendContent(chunk);
   server.sendContent("");
+}
+
+bool ConfigManager::checkAuth()
+{
+  if (getState() == IOTWEBCONF_STATE_ONLINE &&
+      !server.authenticate(IOTWEBCONF_ADMIN_USER_NAME, getApPasswordParameter()->valueBuffer))
+  {
+    IOTWEBCONF_DEBUG_LINE(F("Requesting authentication."));
+    server.requestAuthentication();
+    return false;
+  }
+  return true;
+}
+
+static WebServer* perfServer = nullptr;
+static void sendPerfChunk(const String& c)
+{
+  perfServer->sendContent(c);
+}
+
+// Station performance as JSON, see Stats::writeJson()
+void ConfigManager::handlePerf()
+{
+  if (!checkAuth())
+    return;
+  server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, F("application/json"), "");
+  perfServer = &server;
+  Stats::writeJson(sendPerfChunk);
+  server.sendContent("");
+}
+
+// "Station options" page: checkboxes kept by Options (NVS), applied right away
+void ConfigManager::handleOptions()
+{
+  if (!checkAuth())
+    return;
+
+  bool saved = false;
+  if (server.method() == HTTP_POST && server.hasArg("save"))
+  {
+    Options::save(server.hasArg("bp"), server.hasArg("cpu"), server.hasArg("wifi"));
+    if (WiFi.isConnected())
+      Options::apply();
+    saved = true;
+  }
+
+  String s = String(FPSTR(IOTWEBCONF_HTML_HEAD));
+  s += "<style>" + String(FPSTR(IOTWEBCONF_HTML_STYLE_INNER)) + "</style>";
+  s += F("<style>.opt{max-width:520px;margin:0 auto;text-align:left;font-family:Arial;} .opt label{display:block;margin:14px 0 2px;font-weight:bold;} .opt .h{font-size:0.85em;color:#555;margin:0 0 6px 34px;}</style>");
+  s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
+  s += FPSTR(IOTWEBCONF_HTML_BODY_INNER);
+  s += F("<h3>Station options</h3>");
+  if (saved)
+    s += F("<div style='color:green;'>Saved and applied.</div>");
+  s += "<form method='post' action='" + String(OPTIONS_URL) + "'><div class='opt'>";
+  if (Battery::available())
+  {
+    s += String(F("<label><input type='checkbox' name='bp' value='1'")) + (Options::batteryProtect() ? " checked" : "") + F("> Low battery protection</label>");
+    s += F("<div class='h'>Below 3.30 V the station turns off the radio, display and WiFi and sleeps, waking every 30 min. It resumes from 3.60 V (when charging). Recommended.</div>");
+  }
+  else
+  {
+    s += String(F("<input type='hidden' name='bp' value='1'>"));
+  }
+  s += String(F("<label><input type='checkbox' name='cpu' value='1'")) + (Options::cpu80() ? " checked" : "") + F("> Low power CPU (80 MHz)</label>");
+  s += F("<div class='h'>Runs the processor at 80 MHz instead of 240 MHz. Receiving and satellite tracking are not affected; the web pages and the MQTT connection setup are slower.");
+  if (getLowPower())
+    s += F(" <b>Also enabled by \"lowPower\" in the advanced parameters.</b>");
+  s += F("</div>");
+  s += String(F("<label><input type='checkbox' name='wifi' value='1'")) + (Options::wifiMaxSave() ? " checked" : "") + F("> Maximum WiFi power saving</label>");
+  s += F("<div class='h'>WiFi stays connected but wakes up less often between router beacons. Commands and the web pages respond more slowly; with some routers the connection can become less stable. Default WiFi power saving is always on.</div>");
+  s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
+  s += F("<div class='opt' style='font-size:0.85em;color:#555;margin-top:10px;'>Compare the battery history chart on the dashboard before and after a change to see how long the battery lasts.</div>");
+  s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(DASHBOARD_URL) + "';\">Station dashboard</button><br /><br />";
+  s += "<button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
+  s += FPSTR(IOTWEBCONF_HTML_END);
+  s.replace("{v}", FPSTR(TITLE_TEXT));
+  server.send(200, "text/html; charset=UTF-8", s);
 }
 
 void ConfigManager::handleRestart()

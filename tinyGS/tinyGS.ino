@@ -81,6 +81,8 @@
 #include "src/Mqtt/MQTT_credentials.h"
 #include "src/Improv/tinygs_improv.h"
 #include "src/Battery/Battery.h"
+#include "src/Options/Options.h"
+#include "src/Stats/Stats.h"
 
 
 #if  RADIOLIB_VERSION_MAJOR != (0x07) || RADIOLIB_VERSION_MINOR != (0x06) || RADIOLIB_VERSION_PATCH != (0x00) || RADIOLIB_VERSION_EXTRA != (0x00)
@@ -126,11 +128,7 @@ void wifiConnected()
   arduino_ota_setup();
   configManager.delay(100); // finish animation
   
-  if (configManager.getLowPower())
-  {
-    Log::debug(PSTR("Set low power CPU=80Mhz"));
-    setCpuFrequencyMhz(80); //Set CPU clock to 80MHz
-  }
+  Options::apply();   // CPU 80 MHz ("Station options" or the "lowPower" advanced parameter) and WiFi power saving
 
   configManager.delay(400); // wait to show the connected screen and stabilize frequency
 }
@@ -317,6 +315,7 @@ void loop() {
   else {
     status.radio_ready = false;
   }
+  Stats::update();   // noise floor history for the dashboard
 
   if (configManager.getState() < 4) // connection or ap mode
   {
