@@ -550,6 +550,8 @@ void MQTT_Client::sendWeblogin () {
     }
 }
 
+static uint32_t lastBegineHash = 0;   // FNV-1a hash of the last applied "begine" payload
+
 void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int length)
 {
   Radio &radio = Radio::getInstance();
@@ -704,6 +706,18 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     
     if (!Radio::checkFrequency(doc["freq"].as<float>(), doc["sat"] | ""))   // chip range, narrowed for band limited boards
       return;
+
+    // The server repeats the assignment every minute, usually unchanged. Reconfiguring the radio each time
+    // stops reception for a moment and resets the Doppler tracking, so skip an identical config while the
+    // radio is listening. A changed satellite, modem setting or orbit data changes the payload.
+    uint32_t hash = 2166136261u;   // FNV-1a
+    for (unsigned int i = 0; i < length; i++)
+      hash = (hash ^ payload[i]) * 16777619u;
+    if (hash == lastBegineHash && status.radio_ready)
+    {
+      Log::debug(PSTR("Same modem config for %s, radio not reconfigured"), status.modeminfo.satellite);
+      return;
+    }
  
     // Acquire mutex to protect radio configuration from race conditions
     if (xSemaphoreTake(radioConfigMutex, pdMS_TO_TICKS(1000)) != pdTRUE)
@@ -803,6 +817,16 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
 
     if(maxDecodedLength > maxTleSize){
  //     Serial.println("Error: Decoded TLE too large for buffer.");
+      // do not leave the radio config mutex taken and the interrupt disabled, or every later assignment fails
+      Log::consoleAsync(PSTR("ERROR: orbit data for %s too large, ignoring it"), m.satellite);
+      m.tle[0] = 0;
+      status.tle.freqDoppler = 0;
+      status.tle.new_freqDoppler = 0;
+      status.tle.freqComp = false;
+      radio.begin();
+      radio.enableInterrupt();
+      lastBegineHash = 0;
+      xSemaphoreGive(radioConfigMutex);
       return;
     }
 
@@ -814,7 +838,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
      // Serial.print("Base64 decoded. Length: ");
      // Serial.println(outputLen);
 
-      radio.tle();
+      radio.tle(false);   // only the Doppler correction: radio.begin() below configures the radio once
 
       //If you want to print the decoded data for debugging purposes:
     
@@ -839,6 +863,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
   }
 
   radio.begin();
+  lastBegineHash = status.radio_ready ? hash : 0;   // remember only a config the radio accepted
   
   radio.enableInterrupt();
   
@@ -860,6 +885,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       Log::consoleAsync(PSTR("ERROR: Could not acquire radio config mutex"));
       return;
     }
+    lastBegineHash = 0;   // the radio config changes outside the "begine" assignment
     if (beginLora)
       result = radio.remote_begin_lora((char *)payload, length);
     else if (beginFsk)
@@ -909,6 +935,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     if (length < 1)
       return;
     result = radio.remoteSetFreqOffset((char *)payload, length);
+    lastBegineHash = 0;   // the next assignment applies the new offset even if it is unchanged
   
   }
 

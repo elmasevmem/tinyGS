@@ -56,7 +56,7 @@ public:
   void enableInterrupt();
   void disableInterrupt();
   void startRx();
-  void tle();
+  void tle(bool retune = true);   // retune=false: only compute the Doppler correction, the caller configures the radio
   void currentRssi();
   int16_t moduleSleep();
   uint8_t listen();

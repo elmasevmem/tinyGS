@@ -265,7 +265,7 @@ int16_t Radio::begin()
 
 
 
-void Radio::tle()
+void Radio::tle(bool retune)
 {
 
   if (status.modeminfo.tle[0] != 0) {
@@ -413,7 +413,8 @@ void Radio::tle()
           //  status.tle.freqDoppler = status.tle.new_freqDoppler;
           status.tle.freqDoppler =
               status.tle.new_freqDoppler - status.tle.freqTol; // OE6ISP
-          setFrequency();
+          if (retune)
+            setFrequency();
         }
       }
     }
