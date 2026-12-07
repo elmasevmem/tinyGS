@@ -9,10 +9,10 @@
  },
  {
   "name": "tune-fix",
-  "title": "Remote tune command fix (test)",
-  "commit": "d0e715c",
+  "title": "Tune fixes (test)",
+  "commit": "efcb82d",
   "date": "2026-12-07",
-  "notes": "main plus a fix for the freq, begin_lora and begin_fsk commands, which used an unset radio pointer and could crash the station. Branch fix-remote-tune-commands.",
+  "notes": "main plus: the freq, begin_lora and begin_fsk commands work (they used an unset radio pointer), the radio is configured once per satellite assignment and unchanged repeats are skipped, and a stuck radio lock on oversized orbit data is fixed. Branch fix-remote-tune-commands.",
   "file": "tinygs-lighttracker-tune-fix-firmware.bin"
  }
 ]
