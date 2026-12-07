@@ -835,6 +835,24 @@ void Radio::readState(int state)
 }
 
 // remote
+// Applies a changed modem config through Radio::begin() (radioHal, every chip), like the "begine" command.
+// If the radio rejects it, the previous config is restored so the station keeps listening.
+int16_t Radio::applyModemConfig(const ModemInfo& previous)
+{
+  clearPacketReceivedAction();
+  disableInterrupt();
+  int16_t state = begin();
+  if (state != RADIOLIB_ERR_NONE)
+  {
+    Log::console(PSTR("Radio rejected the new config (%d), going back to %s @ %.4f MHz"), state, previous.satellite, previous.frequency);
+    status.modeminfo = previous;
+    begin();
+  }
+  enableInterrupt();
+  return state;
+}
+
+// "freq" command: 437.5
 int16_t Radio::remote_freq(char *payload, size_t payload_len)
 {
   float frequency = _atof(payload, payload_len);
@@ -842,28 +860,9 @@ int16_t Radio::remote_freq(char *payload, size_t payload_len)
     return RADIOLIB_ERR_INVALID_FREQUENCY;
   Log::console(PSTR("Set Frequency: %.3f MHz"), frequency);
 
-  int16_t state = 0;
-  board_t board;
-  if (!ConfigManager::getInstance().getBoardConfig(board))
-    return -1;
-  if (board.L_radio)
-  {
-    ((SX1278 *)lora)->sleep(); // sleep mandatory if FastHop isn't ON.
-    state = ((SX1278 *)lora)->setFrequency(frequency + status.modeminfo.freqOffset);
-    ((SX1278 *)lora)->startReceive();
-  }
-  else
-  {
-    ((SX1268 *)lora)->sleep();
-    state = ((SX1268 *)lora)->setFrequency(frequency + status.modeminfo.freqOffset);
-    ((SX1268 *)lora)->startReceive();
-  }
-
-  readState(state);
-  if (state == RADIOLIB_ERR_NONE)
-    status.modeminfo.frequency = frequency;
-
-  return state;
+  ModemInfo previous = status.modeminfo;
+  status.modeminfo.frequency = frequency;
+  return applyModemConfig(previous);
 }
 
 int16_t Radio::remoteSetFreqOffset(char *payload, size_t payload_len)
@@ -924,6 +923,7 @@ int16_t Radio::remoteSetFreqOffset(char *payload, size_t payload_len)
 
 
 
+// "begin_lora" command: [437.7,125.0,11,8,18,11,120,8,0] = freq, bw, sf, cr, sync word, power, current limit, preamble, gain
 int16_t Radio::remote_begin_lora(char *payload, size_t payload_len)
 {
   StaticJsonDocument<256> doc;
@@ -932,58 +932,39 @@ int16_t Radio::remote_begin_lora(char *payload, size_t payload_len)
   float bw = doc[1];
   uint8_t sf = doc[2];
   uint8_t cr = doc[3];
-  uint8_t syncWord78 = doc[4];
+  uint8_t syncWord = doc[4];
   int8_t power = doc[5];
   uint8_t current_limit = doc[6];
   uint16_t preambleLength = doc[7];
   uint8_t gain = doc[8];
-  uint16_t syncWord68 = doc[4];
   if (!checkFrequency(freq, nullptr))
     return RADIOLIB_ERR_INVALID_FREQUENCY;
 
-  char sw78StrHex[2];
-  char sw68StrHex[3];
-  sprintf(sw78StrHex, "%1x", syncWord78);
-  sprintf(sw68StrHex, "%2x", syncWord68);
-  Log::console(PSTR("Set Frequency: %.3f MHz\nSet bandwidth: %.3f MHz\nSet spreading factor: %u\nSet coding rate: %u\nSet sync Word 127x: 0x%s\nSet sync Word 126x: 0x%s"), freq, bw, sf, cr, sw78StrHex, sw68StrHex);
-  Log::console(PSTR("Set Power: %d\nSet C limit: %u\nSet Preamble: %u\nSet Gain: %u"), power, current_limit, preambleLength, gain);
+  Log::console(PSTR("Set Frequency: %.3f MHz\nSet bandwidth: %.3f kHz\nSet spreading factor: %u\nSet coding rate: %u\nSet sync word: 0x%x"), freq, bw, sf, cr, syncWord);
+  Log::console(PSTR("Set Power: %d\nSet C limit: %u (not used)\nSet Preamble: %u\nSet Gain: %u"), power, current_limit, preambleLength, gain);
 
-  int16_t state = 0;
-  board_t board;
-  if (!ConfigManager::getInstance().getBoardConfig(board))
-    return -1;
-  if (board.L_radio)
-  {
-    ((SX1278 *)lora)->sleep(); // sleep mandatory if FastHop isn't ON.
-    state = ((SX1278 *)lora)->begin(freq + status.modeminfo.freqOffset, bw, sf, cr, syncWord78, power, preambleLength, gain);
-    ((SX1278 *)lora)->startReceive();
-    ((SX1278 *)lora)->setPacketReceivedAction(setFlag);
-  }
-  else
-  {
-    board_t board;
-    if (!ConfigManager::getInstance().getBoardConfig(board))
-      return -1;
-    state = ((SX1268 *)lora)->begin(freq + status.modeminfo.freqOffset, bw, sf, cr, syncWord68, power, preambleLength, board.L_TCXO_V);
-    ((SX1268 *)lora)->startReceive();
-    ((SX1268 *)lora)->setPacketReceivedAction(setFlag);
-  }
-
-  readState(state);
-  if (state == RADIOLIB_ERR_NONE)
-  {
-    strcpy(status.modeminfo.modem_mode, "LoRa");
-    status.modeminfo.frequency = freq;
-    status.modeminfo.bw = bw;
-    status.modeminfo.power = power;
-    status.modeminfo.preambleLength = preambleLength;
-    status.modeminfo.sf = sf;
-    status.modeminfo.cr = cr;
-  }
-
-  return state;
+  ModemInfo previous = status.modeminfo;
+  ModemInfo &m = status.modeminfo;
+  strcpy(m.modem_mode, "LoRa");
+  m.frequency = freq;
+  m.bw = bw;
+  m.sf = sf;
+  m.cr = cr;
+  m.sw = syncWord;
+  m.power = power;
+  m.preambleLength = preambleLength;
+  m.gain = gain;
+  m.fldro = 2;        // automatic low data rate optimization
+  m.iIQ = false;
+  m.len = 0;          // explicit header
+  m.filter[0] = 0;
+  m.tle[0] = 0;       // a different satellite: no Doppler correction from the old orbit data
+  status.tle.freqDoppler = 0;
+  status.tle.new_freqDoppler = 0;
+  return applyModemConfig(previous);
 }
 
+// "begin_fsk" command: [433.5,100.0,10.0,250.0,10,100,16,0,0] = freq, bit rate, deviation, rx bandwidth, power, preamble, OOK / data shaping, length
 int16_t Radio::remote_begin_fsk(char *payload, size_t payload_len)
 {
   StaticJsonDocument<256> doc;
@@ -995,71 +976,33 @@ int16_t Radio::remote_begin_fsk(char *payload, size_t payload_len)
   int8_t power = doc[4];
   uint16_t preambleLength = doc[5];
   uint8_t ook = doc[6]; // ook and datashape
-  uint8_t len = doc[7]; // ook and datashape
+  uint8_t len = doc[7];
   if (!checkFrequency(freq, nullptr))
     return RADIOLIB_ERR_INVALID_FREQUENCY;
-  
 
   Log::console(PSTR("Set Frequency: %.3f MHz\nSet bit rate: %.3f\nSet Frequency deviation: %.3f kHz\nSet receiver bandwidth: %.3f kHz\nSet Power: %d"), freq, br, freqDev, rxBw, power);
-  Log::console(PSTR("Set Preamble Length: %u\nOOK Modulation %s\nSet datashaping %u"), preambleLength, (ook == 255) ? F("ON") : F("OFF"), ook);
+  Log::console(PSTR("Set Preamble Length: %u\nOOK Modulation %s\nSet datashaping %u"), preambleLength, (ook == 255) ? "ON" : "OFF", ook);
 
-  int16_t state = 0;
-  board_t board;
-  if (!ConfigManager::getInstance().getBoardConfig(board))
-    return -1;
-  if (board.L_radio)
-  {
-    state = ((SX1278 *)lora)->beginFSK(freq + status.modeminfo.freqOffset, br, freqDev, rxBw, power, preambleLength, (ook == 255));
-    ((SX1278 *)lora)->setDataShaping(ook);
-    ((SX1278 *)lora)->startReceive();
-    ((SX1278 *)lora)->setPacketReceivedAction(setFlag);
-    ((SX1278 *)lora)->setCRC(false);
-   // ((SX1278 *)lora)->_mod->SPIsetRegValue(SX127X_REG_SYNC_CONFIG, SX127X_PREAMBLE_POLARITY_AA, 5, 5);  
-    ((SX1278 *)lora)->fixedPacketLengthMode(len);
-
-  }
-  else
-  {
-    board_t board;
-    if (!ConfigManager::getInstance().getBoardConfig(board))
-      return -1;
-    state = ((SX1268 *)lora)->beginFSK(freq + status.modeminfo.freqOffset, br, freqDev, rxBw, power, preambleLength, board.L_TCXO_V);
-    ((SX1268 *)lora)->setDataShaping(ook);
-    ((SX1268 *)lora)->startReceive();
-    ((SX1268 *)lora)->setPacketReceivedAction(setFlag);
-    ((SX1268 *)lora)->setCRC(false);
-    ((SX1268 *)lora)->fixedPacketLengthMode(len);
-    
-
-  }
-  readState(state);
-
-  if (state == RADIOLIB_ERR_NONE)
-  {
-    strcpy(status.modeminfo.modem_mode, "FSK");
-    status.modeminfo.frequency = freq;
-    status.modeminfo.bw = rxBw;
-    status.modeminfo.power = power;
-    status.modeminfo.preambleLength = preambleLength;
-    status.modeminfo.bitrate = br;
-    status.modeminfo.freqDev = freqDev;
-    status.modeminfo.OOK = ook;
-    status.modeminfo.len = len;
-  }
-
-  return state;
+  ModemInfo previous = status.modeminfo;
+  ModemInfo &m = status.modeminfo;
+  strcpy(m.modem_mode, "FSK");
+  m.frequency = freq;
+  m.bitrate = br;
+  m.freqDev = freqDev;
+  m.bw = rxBw;
+  m.power = power;
+  m.preambleLength = preambleLength;
+  m.OOK = ook;
+  m.len = len;
+  m.enc = 0;          // NRZ, no framing or software CRC, as the old command did
+  m.framing = 0;
+  m.crc_by_sw = 0;
+  m.filter[0] = 0;
+  m.tle[0] = 0;
+  status.tle.freqDoppler = 0;
+  status.tle.new_freqDoppler = 0;
+  return applyModemConfig(previous);
 }
-
-
-
-
-
-
-
-
-
-
-
 
 double Radio::_atof(const char *buff, size_t length)
 {

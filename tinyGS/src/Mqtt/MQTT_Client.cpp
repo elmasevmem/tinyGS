@@ -848,16 +848,26 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     result = 0;
   }
 
-  // Remote_Begin_Lora [437.7,125.0,11,8,18,11,120,8,0]
-  if (!strcmp(command, commandBeginLora))
-    result = radio.remote_begin_lora((char *)payload, length);
-
-  // Remote_Begin_FSK [433.5,100.0,10.0,250.0,10,100,16,0,0]
-  if (!strcmp(command, commandBeginFSK))
-    result = radio.remote_begin_fsk((char *)payload, length);
-
-  if (!strcmp(command, commandFreq))
-    result = radio.remote_freq((char *)payload, length);
+  // Remote_Begin_Lora [437.7,125.0,11,8,18,11,120,8,0], Remote_Begin_FSK [433.5,100.0,10.0,250.0,10,100,16,0,0], freq 437.5
+  bool beginLora = !strcmp(command, commandBeginLora);
+  bool beginFsk = !strcmp(command, commandBeginFSK);
+  bool setFreq = !strcmp(command, commandFreq);
+  if (beginLora || beginFsk || setFreq)
+  {
+    // same protection as "begine": no packet handling while the radio is reconfigured
+    if (xSemaphoreTake(radioConfigMutex, pdMS_TO_TICKS(1000)) != pdTRUE)
+    {
+      Log::consoleAsync(PSTR("ERROR: Could not acquire radio config mutex"));
+      return;
+    }
+    if (beginLora)
+      result = radio.remote_begin_lora((char *)payload, length);
+    else if (beginFsk)
+      result = radio.remote_begin_fsk((char *)payload, length);
+    else
+      result = radio.remote_freq((char *)payload, length);
+    xSemaphoreGive(radioConfigMutex);
+  }
 
 
 

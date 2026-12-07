@@ -67,6 +67,7 @@ public:
   static bool frequencyAllowed(float mhz, float* minMhz = nullptr, float* maxMhz = nullptr);
   static bool checkFrequency(float mhz, const char* satellite);   // logs and returns false when not allowed
   int16_t remote_freq(char* payload, size_t payload_len);
+  int16_t applyModemConfig(const ModemInfo& previous);
 
   int16_t remote_begin_lora(char* payload, size_t payload_len);
   int16_t remote_begin_fsk(char* payload, size_t payload_len);
@@ -79,7 +80,6 @@ public:
 
 private:
   Radio();
-  PhysicalLayer* lora; // TODO: Remove this
   IRadioHal* radioHal;
   void readState(int state);
   static void setFlag();
