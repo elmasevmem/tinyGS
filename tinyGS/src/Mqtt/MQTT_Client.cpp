@@ -550,16 +550,6 @@ void MQTT_Client::sendWeblogin () {
     }
 }
 
-// helper funcion (this has to dissapear)
-bool isValidFrequency(uint8_t radio, float f)
-{
-  return !((radio == 1 && (f < 137 || f > 525)) ||
-        (radio == 2 && (f < 137 || f > 1020)) ||
-        (radio == 5 && (f < 410 || f > 810)) ||
-        (radio == 6 && (f < 150 || f > 960)) ||
-        (radio == 8 && (f < 2400|| f > 2500)));
-}
-
 void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int length)
 {
   Radio &radio = Radio::getInstance();
@@ -687,11 +677,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     if (!ConfigManager::getInstance().getBoardConfig(board))
       return; 
     
-    if (!isValidFrequency(board.L_radio, doc["freq"]))
-    {
-      Log::consoleAsync(PSTR("ERROR: Invalid frequency %.4f MHz for this radio. Ignoring."), doc["freq"].as<float>());
+    if (!Radio::checkFrequency(doc["freq"].as<float>(), doc["sat"] | ""))   // chip range, narrowed for band limited boards
       return;
-    }
     ModemInfo &m = status.modeminfo;
     m.tle[0]= 0;
     status.tle.freqDoppler = 0;
@@ -715,11 +702,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     if (!ConfigManager::getInstance().getBoardConfig(board))
       return; 
     
-    if (!isValidFrequency(board.L_radio, doc["freq"]))
-    {
-      Log::consoleAsync(PSTR("ERROR: Invalid frequency %.4f MHz for this radio. Ignoring."), doc["freq"].as<float>());
+    if (!Radio::checkFrequency(doc["freq"].as<float>(), doc["sat"] | ""))   // chip range, narrowed for band limited boards
       return;
-    }
  
     // Acquire mutex to protect radio configuration from race conditions
     if (xSemaphoreTake(radioConfigMutex, pdMS_TO_TICKS(1000)) != pdTRUE)

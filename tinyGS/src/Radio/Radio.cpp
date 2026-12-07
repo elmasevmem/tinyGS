@@ -157,6 +157,40 @@ else if (board.RX_EN != UNUSED && board.TX_EN != UNUSED)
 
 }
 
+bool Radio::frequencyAllowed(float mhz, float* minMhz, float* maxMhz)
+{
+  board_t board;
+  float lo = 0, hi = 100000;
+  if (ConfigManager::getInstance().getBoardConfig(board))
+  {
+    switch (board.L_radio)
+    {
+      case RADIO_SX1278: lo = 137; hi = 525;  break;
+      case RADIO_SX1276: lo = 137; hi = 1020; break;
+      case RADIO_SX1268: lo = 410; hi = 810;  break;
+      case RADIO_SX1262: lo = 150; hi = 960;  break;
+      case RADIO_SX1280: lo = 2400; hi = 2500; break;
+      default: break;   // e.g. LR1121: no limit here, as before
+    }
+#if CONFIG_IDF_TARGET_ESP32S3
+    if (ConfigManager::getInstance().getBoard() == LIGHTTRACKER_PLUS_V1) { lo = 410; hi = 493; }
+#endif
+  }
+  if (minMhz) *minMhz = lo;
+  if (maxMhz) *maxMhz = hi;
+  return mhz >= lo && mhz <= hi;
+}
+
+bool Radio::checkFrequency(float mhz, const char* satellite)
+{
+  float lo, hi;
+  if (frequencyAllowed(mhz, &lo, &hi))
+    return true;
+  Log::consoleAsync(PSTR("Ignoring %s @ %.4f MHz: this board only tunes %.0f-%.0f MHz. Still listening to %s."),
+                    (satellite && satellite[0]) ? satellite : "request", mhz, lo, hi, status.modeminfo.satellite);
+  return false;
+}
+
 int16_t Radio::begin()
 {
   status.radio_ready = false;
@@ -165,6 +199,13 @@ int16_t Radio::begin()
     return -1;
   
   ModemInfo &m = status.modeminfo;
+  // last safety net: never send a frequency the module rejects (the radio would stay unconfigured)
+  if (m.frequency != 0 && !frequencyAllowed(m.frequency))
+  {
+    Log::console(PSTR("Radio not configured: %.4f MHz (%s) is outside the range of this board"), m.frequency, m.satellite);
+    status.radio_error = RADIOLIB_ERR_INVALID_FREQUENCY;
+    return RADIOLIB_ERR_INVALID_FREQUENCY;
+  }
   if (strcmp(m.modem_mode, "LoRa") == 0)
   {
     if (m.frequency != 0) 
@@ -797,6 +838,8 @@ void Radio::readState(int state)
 int16_t Radio::remote_freq(char *payload, size_t payload_len)
 {
   float frequency = _atof(payload, payload_len);
+  if (!checkFrequency(frequency, nullptr))
+    return RADIOLIB_ERR_INVALID_FREQUENCY;
   Log::console(PSTR("Set Frequency: %.3f MHz"), frequency);
 
   int16_t state = 0;
@@ -895,6 +938,8 @@ int16_t Radio::remote_begin_lora(char *payload, size_t payload_len)
   uint16_t preambleLength = doc[7];
   uint8_t gain = doc[8];
   uint16_t syncWord68 = doc[4];
+  if (!checkFrequency(freq, nullptr))
+    return RADIOLIB_ERR_INVALID_FREQUENCY;
 
   char sw78StrHex[2];
   char sw68StrHex[3];
@@ -951,6 +996,8 @@ int16_t Radio::remote_begin_fsk(char *payload, size_t payload_len)
   uint16_t preambleLength = doc[5];
   uint8_t ook = doc[6]; // ook and datashape
   uint8_t len = doc[7]; // ook and datashape
+  if (!checkFrequency(freq, nullptr))
+    return RADIOLIB_ERR_INVALID_FREQUENCY;
   
 
   Log::console(PSTR("Set Frequency: %.3f MHz\nSet bit rate: %.3f\nSet Frequency deviation: %.3f kHz\nSet receiver bandwidth: %.3f kHz\nSet Power: %d"), freq, br, freqDev, rxBw, power);

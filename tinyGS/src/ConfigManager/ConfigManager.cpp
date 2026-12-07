@@ -1195,6 +1195,13 @@ void ConfigManager::parseModemStartup()
     return;
   }
 
+  // a saved startup config outside this board's range would leave the radio unconfigured after every boot
+  if (!Radio::frequencyAllowed(doc["freq"].as<float>()))
+  {
+    Log::console(PSTR("Saved modem config %s @ %.4f MHz is outside the range of this board, not used"), doc["sat"] | "", doc["freq"].as<float>());
+    return;
+  }
+
   ModemInfo &m = status.modeminfo;
   const char* mode = doc["mode"].as<const char*>();
   strncpy(m.modem_mode, mode ? mode : "", sizeof(m.modem_mode) - 1);

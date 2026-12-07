@@ -61,6 +61,11 @@ public:
   int16_t moduleSleep();
   uint8_t listen();
   bool isReady() { return status.radio_ready; }
+  // Frequency range this board can tune: the chip's range, narrowed for boards whose module is band
+  // limited (LightTracker Plus: 410-493 MHz, the SX1268 rejects lower frequencies and the E22-400M30S front
+  // end is built for 410-493 MHz). Every remote tune command and the saved startup modem config go through it.
+  static bool frequencyAllowed(float mhz, float* minMhz = nullptr, float* maxMhz = nullptr);
+  static bool checkFrequency(float mhz, const char* satellite);   // logs and returns false when not allowed
   int16_t remote_freq(char* payload, size_t payload_len);
 
   int16_t remote_begin_lora(char* payload, size_t payload_len);
