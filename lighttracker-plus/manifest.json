@@ -3,12 +3,12 @@
   {
    "name": "main",
    "title": "LightTracker Plus (recommended)",
-   "commit": "c6f0264",
-   "date": "2026-12-01",
-   "notes": "Board support, 410 MHz limit, OLED auto-off, battery voltage and history, low battery protection, station options, station performance, update from GitHub.",
+   "commit": "e921f06",
+   "date": "2026-12-07",
+   "notes": "Board support, 410-493 MHz limit on every tune command, OLED auto-off, battery voltage and history, low battery protection, station options, station performance, update from GitHub.",
    "file": "tinygs-lighttracker-plus-firmware.bin",
-   "size": 1676400,
-   "sha256": "4f54095b33a7fe4e01175da7c868517555b7fa2de782db4238b7f0da2c9941ba"
+   "size": 1677104,
+   "sha256": "a5cbe53500504ee1e753b788edcea21c19f59db941dfddbadc87097450ddd404"
   },
   {
    "name": "400mhz-test",
