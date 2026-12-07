@@ -8,6 +8,14 @@
   "file": "tinygs-lighttracker-plus-firmware.bin"
  },
  {
+  "name": "tune-fix",
+  "title": "Remote tune command fix (test)",
+  "commit": "d0e715c",
+  "date": "2026-12-07",
+  "notes": "main plus a fix for the freq, begin_lora and begin_fsk commands, which used an unset radio pointer and could crash the station. Branch fix-remote-tune-commands.",
+  "file": "tinygs-lighttracker-tune-fix-firmware.bin"
+ },
+ {
   "name": "400mhz-test",
   "title": "400-410 MHz diagnostic (test only)",
   "commit": "85eced5",
