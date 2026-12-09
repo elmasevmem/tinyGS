@@ -717,7 +717,18 @@ void ConfigManager::handleOptions()
   bool saved = false;
   if (server.method() == HTTP_POST && server.hasArg("save"))
   {
-    Options::save(server.hasArg("bp"), server.hasArg("cpu"), server.hasArg("wifi"), server.hasArg("fskcrc"), server.hasArg("finedop"));
+    Options::Values v = Options::get();
+    v.batteryProtect = server.hasArg("bp");
+    v.cpu80 = server.hasArg("cpu");
+    v.wifiMaxSave = server.hasArg("wifi");
+    v.longFskNoCrc = server.hasArg("fskcrc");
+    v.fineFskDoppler = server.hasArg("finedop");
+    v.horizonMask = server.hasArg("mask");
+    if (server.hasArg("mfrom")) v.maskOpenFrom = constrain(server.arg("mfrom").toInt(), 0, 359);
+    if (server.hasArg("mto")) v.maskOpenTo = constrain(server.arg("mto").toInt(), 0, 359);
+    if (server.hasArg("melo")) v.maskElOpen = constrain(server.arg("melo").toInt(), 0, 90);
+    if (server.hasArg("melx")) v.maskElOther = constrain(server.arg("melx").toInt(), 0, 90);
+    Options::save(v);
     if (WiFi.isConnected())
       Options::apply();
     saved = true;
@@ -752,6 +763,16 @@ void ConfigManager::handleOptions()
   s += F("<div class='h'>For FSK packets of 65 bytes or more (for example GeoScan image packets), a failed software CRC check is not reported: the packet is sent to TinyGS with its bytes, as SX127x boards do (they do not check these packets). The station still checks it: the packet log and statistics show the real result. Off: such packets are sent as \"Error_CRC\", the TinyGS default for SX126x boards.</div>");
   s += String(F("<label><input type='checkbox' name='finedop' value='1'")) + (Options::fineFskDoppler() ? " checked" : "") + F("> Fine Doppler tracking for FSK satellites</label>");
   s += F("<div class='h'>Retunes the radio when the Doppler shift has moved 300 Hz instead of 1200 Hz, and recomputes it every second instead of every 4 s. FSK at 9.6 kbps is sensitive to a few hundred Hz of offset; LoRa satellites are not affected. The radio is retuned more often during a pass (a few ms each).</div>");
+  {
+    const Options::Values& o = Options::get();
+    s += String(F("<label><input type='checkbox' name='mask' value='1'")) + (o.horizonMask ? " checked" : "") + F("> Horizon mask: finish passes in the open sky</label>");
+    s += F("<div class='h'>While the satellite being listened to is in your open sky, assignments from the server to other satellites are ignored, so its pass is not cut short. Once it leaves the open sky (sets, or moves behind the mask), the next assignment is taken as usual; the server sends one every minute.</div>");
+    s += F("<div class='h'><style>.mi{width:4.5em !important;padding:3px;}</style>Open sky from azimuth <input class='mi' type='number' name='mfrom' min='0' max='359' value='");
+    s += String(o.maskOpenFrom) + F("'>&deg; clockwise to <input class='mi' type='number' name='mto' min='0' max='359' value='");
+    s += String(o.maskOpenTo) + F("'>&deg; (0 = north, 90 = east), from <input class='mi' type='number' name='melo' min='0' max='90' value='");
+    s += String(o.maskElOpen) + F("'>&deg; elevation; elsewhere from <input class='mi' type='number' name='melx' min='0' max='90' value='");
+    s += String(o.maskElOther) + F("'>&deg;.</div>");
+  }
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
   s += F("<div class='opt' style='font-size:0.85em;color:#555;margin-top:10px;'>Compare the battery history chart on the dashboard before and after a change to see how long the battery lasts.</div>");
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(DASHBOARD_URL) + "';\">Station dashboard</button><br /><br />";

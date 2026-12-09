@@ -27,6 +27,7 @@
 #include "../OTA/OTA.h"
 #include "../Logger/Logger.h"
 #include "../Stats/Stats.h"
+#include "../Options/Options.h"
 #include "../Battery/Battery.h"
 #include <esp_ota_ops.h>
 
@@ -712,6 +713,39 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     
     if (!Radio::checkFrequency(doc["freq"].as<float>(), doc["sat"] | ""))   // chip range, narrowed for band limited boards
       return;
+
+    // Horizon mask (Station options): while the satellite being listened to is in the open sky, finish its pass
+    // and do not switch to another satellite; once it leaves the open sky the next assignment is taken.
+    const char* newSat = doc["sat"] | "";
+    if (Options::get().horizonMask && status.radio_ready && strcmp(newSat, status.modeminfo.satellite) != 0 &&
+        status.modeminfo.tle[0] != 0 && Options::inView(status.tle.dSatAZ, status.tle.dSatEL))
+    {
+      uint8_t newTle[64] = {0};
+      double naz = 0, nel = -90;
+      bool newKnown = false;
+      const char* b64 = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
+      size_t outLen = 0;
+      if (b64 && strlen(b64) <= 84 &&
+          mbedtls_base64_decode(newTle, sizeof(newTle), &outLen, (const unsigned char*)b64, strlen(b64)) == 0)
+        newKnown = Radio::positionNow(newTle, naz, nel);
+      {
+        static char lastSkipped[25] = "";
+        static uint32_t lastSkipLog = 0;
+        if (strncmp(lastSkipped, newSat, sizeof(lastSkipped) - 1) != 0 || millis() - lastSkipLog > 5 * 60 * 1000)
+        {
+          strncpy(lastSkipped, newSat, sizeof(lastSkipped) - 1);
+          lastSkipLog = millis();
+          if (newKnown)
+            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f) until it leaves the open sky; not switching to %s (az %.0f, el %.0f, %s)"),
+                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newSat, naz, nel,
+                              Options::inView(naz, nel) ? "in view" : "not in view");
+          else
+            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f) until it leaves the open sky; not switching to %s (no orbit data)"),
+                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newSat);
+        }
+        return;
+      }
+    }
 
     // The server repeats the assignment every minute, usually unchanged. Reconfiguring the radio each time
     // stops reception for a moment and resets the Doppler tracking, so skip an identical config while the

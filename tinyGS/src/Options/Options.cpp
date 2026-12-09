@@ -7,11 +7,7 @@
 
 namespace {
   bool loaded = false;
-  bool optBatteryProtect = true;
-  bool optCpu80 = false;
-  bool optWifiMaxSave = false;
-  bool optLongFskNoCrc = true;
-  bool optFineFskDoppler = true;
+  Options::Values v;
 }
 
 void Options::load()
@@ -20,41 +16,55 @@ void Options::load()
   Preferences p;
   if (!p.begin("tgsopts", true))   // read-only; fails harmlessly when nothing was saved yet
     return;
-  optBatteryProtect = p.getBool("batprot", true);
-  optCpu80 = p.getBool("cpu80", false);
-  optWifiMaxSave = p.getBool("wifimax", false);
-  optLongFskNoCrc = p.getBool("fsknocrc", true);
-  optFineFskDoppler = p.getBool("finedop", true);
+  Values d;
+  v.batteryProtect = p.getBool("batprot", d.batteryProtect);
+  v.cpu80 = p.getBool("cpu80", d.cpu80);
+  v.wifiMaxSave = p.getBool("wifimax", d.wifiMaxSave);
+  v.longFskNoCrc = p.getBool("fsknocrc", d.longFskNoCrc);
+  v.fineFskDoppler = p.getBool("finedop", d.fineFskDoppler);
+  v.horizonMask = p.getBool("mask", d.horizonMask);
+  v.maskOpenFrom = p.getShort("maskfrom", d.maskOpenFrom);
+  v.maskOpenTo = p.getShort("maskto", d.maskOpenTo);
+  v.maskElOpen = p.getChar("maskelo", d.maskElOpen);
+  v.maskElOther = p.getChar("maskelx", d.maskElOther);
   p.end();
 }
 
-void Options::save(bool batteryProtect, bool cpu80, bool wifiMaxSave, bool longFskNoCrc, bool fineFskDoppler)
+void Options::save(const Values& nv)
 {
-  optBatteryProtect = batteryProtect;
-  optCpu80 = cpu80;
-  optWifiMaxSave = wifiMaxSave;
-  optLongFskNoCrc = longFskNoCrc;
-  optFineFskDoppler = fineFskDoppler;
+  v = nv;
   loaded = true;
   Preferences p;
   if (p.begin("tgsopts", false)) {
-    p.putBool("batprot", batteryProtect);
-    p.putBool("cpu80", cpu80);
-    p.putBool("wifimax", wifiMaxSave);
-    p.putBool("fsknocrc", longFskNoCrc);
-    p.putBool("finedop", fineFskDoppler);
+    p.putBool("batprot", v.batteryProtect);
+    p.putBool("cpu80", v.cpu80);
+    p.putBool("wifimax", v.wifiMaxSave);
+    p.putBool("fsknocrc", v.longFskNoCrc);
+    p.putBool("finedop", v.fineFskDoppler);
+    p.putBool("mask", v.horizonMask);
+    p.putShort("maskfrom", v.maskOpenFrom);
+    p.putShort("maskto", v.maskOpenTo);
+    p.putChar("maskelo", v.maskElOpen);
+    p.putChar("maskelx", v.maskElOther);
     p.end();
   }
   Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s, FSK Doppler %s"),
-               batteryProtect ? "on" : "off", cpu80 ? 80 : 240, wifiMaxSave ? "max" : "default",
-               longFskNoCrc ? "sent without CRC error mark" : "CRC checked", fineFskDoppler ? "fine" : "default");
+               v.batteryProtect ? "on" : "off", v.cpu80 ? 80 : 240, v.wifiMaxSave ? "max" : "default",
+               v.longFskNoCrc ? "sent without CRC error mark" : "CRC checked", v.fineFskDoppler ? "fine" : "default");
+  if (v.horizonMask)
+    Log::console(PSTR("Horizon mask: open sky %d-%d deg (clockwise) from %d deg elevation, elsewhere from %d deg"),
+                 v.maskOpenFrom, v.maskOpenTo, v.maskElOpen, v.maskElOther);
+  else
+    Log::console(PSTR("Horizon mask: off"));
 }
+
+const Options::Values& Options::get() { if (!loaded) load(); return v; }
 
 void Options::apply()
 {
   if (!loaded) load();
   // the "lowPower" advanced parameter keeps working as before
-  bool slow = optCpu80 || ConfigManager::getInstance().getLowPower();
+  bool slow = v.cpu80 || ConfigManager::getInstance().getLowPower();
 #if CONFIG_IDF_TARGET_ESP32C3
   uint32_t fast = 160;
 #else
@@ -65,11 +75,26 @@ void Options::apply()
     Log::console(PSTR("CPU frequency %u MHz"), (unsigned)mhz);
     setCpuFrequencyMhz(mhz);
   }
-  WiFi.setSleep(optWifiMaxSave ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM);
+  WiFi.setSleep(v.wifiMaxSave ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM);
 }
 
-bool Options::batteryProtect() { if (!loaded) load(); return optBatteryProtect; }
-bool Options::cpu80()          { if (!loaded) load(); return optCpu80; }
-bool Options::wifiMaxSave()    { if (!loaded) load(); return optWifiMaxSave; }
-bool Options::longFskNoCrc()   { if (!loaded) load(); return optLongFskNoCrc; }
-bool Options::fineFskDoppler() { if (!loaded) load(); return optFineFskDoppler; }
+bool Options::batteryProtect() { return get().batteryProtect; }
+bool Options::cpu80()          { return get().cpu80; }
+bool Options::wifiMaxSave()    { return get().wifiMaxSave; }
+bool Options::longFskNoCrc()   { return get().longFskNoCrc; }
+bool Options::fineFskDoppler() { return get().fineFskDoppler; }
+
+float Options::maskMinElevation(float az)
+{
+  const Values& o = get();
+  float a = fmodf(az + 360.0f, 360.0f);
+  float from = (o.maskOpenFrom % 360 + 360) % 360;
+  float to = (o.maskOpenTo % 360 + 360) % 360;
+  bool open = (from <= to) ? (a >= from && a <= to) : (a >= from || a <= to);   // clockwise, may wrap past north
+  return open ? o.maskElOpen : o.maskElOther;
+}
+
+bool Options::inView(float az, float el)
+{
+  return el >= maskMinElevation(az);
+}
