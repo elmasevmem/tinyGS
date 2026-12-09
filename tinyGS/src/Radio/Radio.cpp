@@ -186,13 +186,18 @@ int Radio::minutesInView(const uint8_t* tle, int maxMinutes)
   struct tm g;
   gmtime_r(&now, &g);
   P13DateTime dt(g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min, g.tm_sec);
+  // Minutes in the open sky during this pass, within the next maxMinutes: a satellite low in a blocked
+  // direction now that climbs into the open sky later in the same pass counts too. The pass must start
+  // within 3 minutes; the count stops when the satellite sets.
   int minutes = 0;
+  bool up = false;
   for (int k = 0; k <= maxMinutes; k++) {
     double el, az;
     sat.predict(dt);
     sat.elaz(qth, el, az);
-    if (!Options::inView(az, el)) break;
-    minutes = k + 1;
+    if (el > 0) up = true;
+    else if (up || k >= 3) break;
+    if (Options::inView(az, el)) minutes++;
     dt.add(60.0 / 86400.0);
   }
   return minutes;

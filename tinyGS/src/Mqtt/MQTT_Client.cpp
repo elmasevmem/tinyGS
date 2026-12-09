@@ -99,6 +99,7 @@ void MQTT_Client::loop()
   }
 
   PubSubClient::loop();
+  retakeRejected();
 
   // Procesar cola de paquetes RX pendientes (para burst de imágenes FSK)
   processRxQueue();
@@ -556,6 +557,95 @@ void MQTT_Client::sendWeblogin () {
 
 static uint32_t lastBegineHash = 0;   // FNV-1a hash of the last applied "begine" payload
 
+// Assignments the horizon mask turned down. The server does not always offer a satellite again, so when
+// the current pass has no open sky left, loop() takes up the best of these that is in the open sky.
+struct RejectedAssignment
+{
+  char sat[25];
+  uint32_t at;      // millis() when it was turned down, 0 = empty
+  uint16_t len;
+  uint8_t payload[1024];
+};
+static RejectedAssignment rejected[3];
+static bool replaying = false;
+static const uint32_t REJECTED_MAX_AGE_MS = 20 * 60 * 1000;
+
+static void rememberRejected(const char* sat, const uint8_t* payload, unsigned int length)
+{
+  if (length > sizeof(rejected[0].payload))
+    return;
+  RejectedAssignment* slot = nullptr;
+  for (auto& r : rejected)
+    if (r.at != 0 && strncmp(r.sat, sat, sizeof(r.sat) - 1) == 0) { slot = &r; break; }
+  if (!slot)
+    for (auto& r : rejected)
+      if (!slot || r.at == 0 || (slot->at != 0 && r.at < slot->at)) slot = &r;   // empty or oldest
+  strncpy(slot->sat, sat, sizeof(slot->sat) - 1);
+  slot->sat[sizeof(slot->sat) - 1] = 0;
+  memcpy(slot->payload, payload, length);
+  slot->len = length;
+  slot->at = millis() | 1;
+}
+
+static void forgetRejected(const char* sat)
+{
+  for (auto& r : rejected)
+    if (r.at != 0 && strncmp(r.sat, sat, sizeof(r.sat) - 1) == 0) r.at = 0;
+}
+
+// Satellite tle from an assignment payload (tle or tlx); false if it has none
+static bool rejectedTle(const RejectedAssignment& r, uint8_t* tle)
+{
+  StaticJsonDocument<768> doc;
+  if (deserializeJson(doc, r.payload, r.len) != DeserializationError::Ok)
+    return false;
+  const char* b64 = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
+  size_t outLen = 0;
+  return b64 && strlen(b64) <= 84 && mbedtls_base64_decode(tle, 64, &outLen, (const unsigned char*)b64, strlen(b64)) == 0;
+}
+
+void MQTT_Client::retakeRejected()
+{
+  static uint32_t lastCheck = 0;
+  if (millis() - lastCheck < 15000)
+    return;
+  lastCheck = millis();
+  if (!Options::get().horizonMask || !status.radio_ready)
+    return;
+  bool any = false;
+  for (auto& r : rejected)
+  {
+    if (r.at != 0 && millis() - r.at > REJECTED_MAX_AGE_MS) r.at = 0;
+    any |= r.at != 0;
+  }
+  if (!any)
+    return;
+  if (status.modeminfo.tle[0] != 0 && Radio::minutesInView(status.modeminfo.tle) > 0)
+    return;   // the current pass still has open sky
+  RejectedAssignment* best = nullptr;
+  int bestLeft = 0;
+  for (auto& r : rejected)
+  {
+    uint8_t tle[64] = {0};
+    if (r.at == 0 || !rejectedTle(r, tle))
+      continue;
+    int left = Radio::minutesInView(tle);
+    if (left > bestLeft) { best = &r; bestLeft = left; }
+  }
+  if (!best)
+    return;
+  Log::console(PSTR("Taking up %s again (turned down %lu min ago, %d min in the open sky this pass)"),
+               best->sat, (unsigned long)((millis() - best->at) / 60000), bestLeft);
+  static uint8_t buf[sizeof(best->payload)];
+  uint16_t len = best->len;
+  memcpy(buf, best->payload, len);
+  best->at = 0;
+  char topic[] = "tinygs/local/retake/cmnd/begine";
+  replaying = true;   // no ack: the server did not send this command now
+  manageMQTTData(topic, buf, len);
+  replaying = false;
+}
+
 void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int length)
 {
   Radio &radio = Radio::getInstance();
@@ -716,53 +806,60 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     if (!Radio::checkFrequency(doc["freq"].as<float>(), doc["sat"] | ""))   // chip range, narrowed for band limited boards
       return;
 
-    // Horizon mask (Station options): while the satellite being listened to is in the open sky, finish its pass
-    // instead of switching, unless it leaves the open sky within 2 minutes and the new satellite stays in it
-    // longer. Once it has left the open sky, the next assignment is taken as usual.
+    // Horizon mask (Station options): finish the open sky part of the current satellite's pass instead of
+    // switching. It counts the minutes the satellite spends in the open sky for the rest of this pass, also
+    // when it is in a blocked direction now and climbs into the open sky later. Switch only when the new
+    // satellite gives more open sky minutes and the current one is nearly done or not in the open sky right
+    // now. A rejected assignment is kept and taken up again when the current pass is over (see loop()).
     const char* newSat = doc["sat"] | "";
     if (Options::get().horizonMask && status.radio_ready && strcmp(newSat, status.modeminfo.satellite) != 0 &&
-        status.modeminfo.tle[0] != 0 && Options::inView(status.tle.dSatAZ, status.tle.dSatEL))
+        status.modeminfo.tle[0] != 0)
     {
-      uint8_t newTle[64] = {0};
-      double naz = 0, nel = -90;
-      bool newKnown = false;
-      const char* b64 = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
-      size_t outLen = 0;
-      if (b64 && strlen(b64) <= 84 &&
-          mbedtls_base64_decode(newTle, sizeof(newTle), &outLen, (const unsigned char*)b64, strlen(b64)) == 0)
-        newKnown = Radio::positionNow(newTle, naz, nel);
       int curLeft = Radio::minutesInView(status.modeminfo.tle);
-      int newLeft = newKnown ? Radio::minutesInView(newTle) : 0;
-      if (newLeft > 0 && curLeft <= 2 && newLeft > curLeft)
+      if (curLeft > 0)
       {
-        Log::consoleAsync(PSTR("Switching from %s (el %.0f, %d min left in the open sky) to %s (el %.0f, %d min)"),
-                          status.modeminfo.satellite, status.tle.dSatEL, curLeft, newSat, nel, newLeft);
+        uint8_t newTle[64] = {0};
+        double naz = 0, nel = -90;
+        bool newKnown = false;
+        const char* b64 = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
+        size_t outLen = 0;
+        if (b64 && strlen(b64) <= 84 &&
+            mbedtls_base64_decode(newTle, sizeof(newTle), &outLen, (const unsigned char*)b64, strlen(b64)) == 0)
+          newKnown = Radio::positionNow(newTle, naz, nel);
+        int newLeft = newKnown ? Radio::minutesInView(newTle) : 0;
+        bool curOpenNow = Options::inView(status.tle.dSatAZ, status.tle.dSatEL);
+        if (newLeft > curLeft && (curLeft <= 2 || !curOpenNow))
+        {
+          Log::consoleAsync(PSTR("Switching from %s (az %.0f, el %.0f, %d min in the open sky this pass) to %s (az %.0f, el %.0f, %d min)"),
+                            status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat, naz, nel, newLeft);
+        }
+        else
+        {
+          rememberRejected(newSat, payload, length);
+          static char lastSkipped[25] = "";
+          static uint32_t lastSkipLog = 0;
+          if (strncmp(lastSkipped, newSat, sizeof(lastSkipped) - 1) != 0 || millis() - lastSkipLog > 5 * 60 * 1000)
+          {
+            strncpy(lastSkipped, newSat, sizeof(lastSkipped) - 1);
+            lastSkipLog = millis();
+            if (newKnown)
+              Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min in the open sky this pass); not switching to %s (az %.0f, el %.0f, %d min)"),
+                                status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat, naz, nel, newLeft);
+            else
+              Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min in the open sky this pass); not switching to %s (no orbit data)"),
+                                status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat);
+          }
+          return;
+        }
       }
       else
       {
-        static char lastSkipped[25] = "";
-        static uint32_t lastSkipLog = 0;
-        if (strncmp(lastSkipped, newSat, sizeof(lastSkipped) - 1) != 0 || millis() - lastSkipLog > 5 * 60 * 1000)
-        {
-          strncpy(lastSkipped, newSat, sizeof(lastSkipped) - 1);
-          lastSkipLog = millis();
-          if (newKnown)
-            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min left in the open sky); not switching to %s (az %.0f, el %.0f, %d min)"),
-                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat, naz, nel, newLeft);
-          else
-            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min left in the open sky); not switching to %s (no orbit data)"),
-                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat);
-        }
-        return;
+        // say why the mask let this switch through, so the decision can be checked against the sky
+        Log::consoleAsync(PSTR("Leaving %s (az %.0f, el %.0f: no more open sky this pass) for %s"),
+                          status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newSat);
       }
     }
-    else if (Options::get().horizonMask && status.radio_ready && strcmp(newSat, status.modeminfo.satellite) != 0 &&
-             status.modeminfo.tle[0] != 0)
-    {
-      // say why the mask let this switch through, so the decision can be checked against the sky
-      Log::consoleAsync(PSTR("Leaving %s (az %.0f, el %.0f: outside the open sky) for %s"),
-                        status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newSat);
-    }
+    forgetRejected(newSat);   // this satellite is being taken now
 
     // The server repeats the assignment every minute, usually unchanged. Reconfiguring the radio each time
     // stops reception for a moment and resets the Doppler tracking, so skip an identical config while the
@@ -1038,7 +1135,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
 
 
 
-  if (!global)
+  if (!global && !replaying)
     publish(buildTopic(statTopic, command).c_str(), (uint8_t *)&result, 2U, false);
 }
 

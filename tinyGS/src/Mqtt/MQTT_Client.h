@@ -87,6 +87,7 @@ public:
   void sendRx(String packet, bool noisy, String raw_packet);  // Solo usado como fallback
   void queueRx(const String& packet, bool noisy, const String& raw_packet);
   void manageMQTTData(char *topic, uint8_t *payload, unsigned int length);
+  void retakeRejected();
   void sendStatus ();
   void sendAdvParameters ();
   void sendWeblogin ();
