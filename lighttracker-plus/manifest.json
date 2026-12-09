@@ -3,12 +3,12 @@
   {
    "name": "main",
    "title": "LightTracker Plus (recommended)",
-   "commit": "d9e2a6d",
+   "commit": "796e148",
    "date": "2026-12-09",
    "notes": "Runs on the 4 MB and the 8 MB partition layout (adapts to it). Board support, 410-493 MHz limit, one radio configuration per assignment, fine FSK Doppler tracking, horizon mask (finishes passes in the open sky), battery and noise history (7 days), low battery protection, station options, station performance, packet log with CSV download, satellite distance, console log kept in flash, update from GitHub.",
    "file": "tinygs-lighttracker-plus-firmware.bin",
    "size": 1701232,
-   "sha256": "78df6eed5de327fbe9b7754e8f066c8ba41a39528345f5700e7f03678641f6e1"
+   "sha256": "fc037ef4b5e50b74cb57f901b34270db976f950af039fbf18792e6c6aab111f1"
   }
  ]
 }
