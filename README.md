@@ -26,3 +26,7 @@ Checksums are in `lighttracker-plus/SHA256SUMS`.
 ## Update from GitHub
 
 The station's "Update from GitHub" page reads `lighttracker-plus/manifest.json` and installs the build you choose. After adding or replacing a build, list it in `lighttracker-plus/builds.json` and run `python3 tools/make_manifest.py` to update the sizes and checksums in `manifest.json`.
+
+## Heltec Wireless Stick V3 (test)
+
+`heltec-stick-v3/` holds a test build for the Heltec Wireless Stick V3 from branch `heltec-stick-v3`; see the README in that folder.

@@ -1,0 +1,14 @@
+{
+ "builds": [
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (test)",
+   "commit": "459ebc7",
+   "date": "2026-12-09",
+   "notes": "Everything from the LightTracker Plus build (horizon mask, fine FSK Doppler, packet log, console log, station performance, update from GitHub) for the Heltec Wireless Stick V3, board template HELTEC LORA32 V3. No 410 MHz limit (SX1262). Battery reading not yet added. Updates from the TinyGS server are off.",
+   "file": "firmware.bin",
+   "size": 1713424,
+   "sha256": "af009efdce4a99536ff9dba3d976ebaa7f652bc017b17175e96c77043a567c7b"
+  }
+ ]
+}

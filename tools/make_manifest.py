@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Write lighttracker-plus/manifest.json from lighttracker-plus/builds.json.
+"""Write <folder>/manifest.json from <folder>/builds.json.
 
 builds.json lists the builds (name, title, commit, date, notes, file); this adds the size and
 SHA-256 of each file. The station's "Update from GitHub" page reads manifest.json.
-Run from the repository root:  python3 tools/make_manifest.py
+Run from the repository root:  python3 tools/make_manifest.py [folder]   (default lighttracker-plus)
 """
-import hashlib, json, os
+import hashlib, json, os, sys
 
-DIR = "lighttracker-plus"
+DIR = sys.argv[1] if len(sys.argv) > 1 else "lighttracker-plus"
 with open(os.path.join(DIR, "builds.json")) as f:
     builds = json.load(f)
 for b in builds:
