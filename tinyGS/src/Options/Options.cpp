@@ -23,10 +23,12 @@ void Options::load()
   v.longFskNoCrc = p.getBool("fsknocrc", d.longFskNoCrc);
   v.fineFskDoppler = p.getBool("finedop", d.fineFskDoppler);
   v.horizonMask = p.getBool("mask", d.horizonMask);
-  v.maskOpenFrom = p.getShort("maskfrom", d.maskOpenFrom);
-  v.maskOpenTo = p.getShort("maskto", d.maskOpenTo);
-  v.maskElOpen = p.getChar("maskelo", d.maskElOpen);
-  v.maskElOther = p.getChar("maskelx", d.maskElOther);
+  // the earlier open sky sector settings (maskfrom/maskto/maskelo/maskelx) are replaced by the direction
+  // weights; until these are saved the defaults apply
+  if (p.getBytesLength("dirw") == sizeof(v.dirWeight))
+    p.getBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
+  v.fullEl = p.getChar("fullel", d.fullEl);
+  v.minEl = p.getChar("minel", d.minEl);
   p.end();
 }
 
@@ -42,20 +44,24 @@ void Options::save(const Values& nv)
     p.putBool("fsknocrc", v.longFskNoCrc);
     p.putBool("finedop", v.fineFskDoppler);
     p.putBool("mask", v.horizonMask);
-    p.putShort("maskfrom", v.maskOpenFrom);
-    p.putShort("maskto", v.maskOpenTo);
-    p.putChar("maskelo", v.maskElOpen);
-    p.putChar("maskelx", v.maskElOther);
+    p.putBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
+    p.putChar("fullel", v.fullEl);
+    p.putChar("minel", v.minEl);
+    p.remove("maskfrom");
+    p.remove("maskto");
+    p.remove("maskelo");
+    p.remove("maskelx");
     p.end();
   }
   Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s, FSK Doppler %s"),
                v.batteryProtect ? "on" : "off", v.cpu80 ? 80 : 240, v.wifiMaxSave ? "max" : "default",
                v.longFskNoCrc ? "sent without CRC error mark" : "CRC checked", v.fineFskDoppler ? "fine" : "default");
   if (v.horizonMask)
-    Log::console(PSTR("Horizon mask: open sky %d-%d deg (clockwise) from %d deg elevation, elsewhere from %d deg"),
-                 v.maskOpenFrom, v.maskOpenTo, v.maskElOpen, v.maskElOther);
+    Log::console(PSTR("Smart satellite selection: sky N %u NE %u E %u SE %u S %u SW %u W %u NW %u %%, all directions full from %d deg, nothing below %d deg"),
+                 v.dirWeight[0], v.dirWeight[1], v.dirWeight[2], v.dirWeight[3], v.dirWeight[4], v.dirWeight[5],
+                 v.dirWeight[6], v.dirWeight[7], v.fullEl, v.minEl);
   else
-    Log::console(PSTR("Horizon mask: off"));
+    Log::console(PSTR("Smart satellite selection: off"));
 }
 
 const Options::Values& Options::get() { if (!loaded) load(); return v; }
@@ -84,17 +90,26 @@ bool Options::wifiMaxSave()    { return get().wifiMaxSave; }
 bool Options::longFskNoCrc()   { return get().longFskNoCrc; }
 bool Options::fineFskDoppler() { return get().fineFskDoppler; }
 
-float Options::maskMinElevation(float az)
+const char* const Options::DIR_NAMES[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+
+float Options::skyWeight(float az, float el)
 {
   const Values& o = get();
-  float a = fmodf(az + 360.0f, 360.0f);
-  float from = (o.maskOpenFrom % 360 + 360) % 360;
-  float to = (o.maskOpenTo % 360 + 360) % 360;
-  bool open = (from <= to) ? (a >= from && a <= to) : (a >= from || a <= to);   // clockwise, may wrap past north
-  return open ? o.maskElOpen : o.maskElOther;
+  if (el < o.minEl)
+    return 0;
+  float a = fmodf(fmodf(az, 360.0f) + 360.0f, 360.0f) / 45.0f;   // 0..8, sector centres at whole numbers
+  int i = (int)a;
+  float f = a - i;
+  float base = (o.dirWeight[i % 8] * (1 - f) + o.dirWeight[(i + 1) % 8] * f) / 100.0f;
+  float rampStart = o.fullEl - 15;
+  if (el <= rampStart)
+    return base;
+  if (el >= o.fullEl)
+    return 1;
+  return base + (1 - base) * (el - rampStart) / 15.0f;
 }
 
 bool Options::inView(float az, float el)
 {
-  return el >= maskMinElevation(az);
+  return skyWeight(az, el) >= 0.5f;
 }

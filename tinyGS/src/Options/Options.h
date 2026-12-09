@@ -14,14 +14,14 @@ namespace Options {
     bool  wifiMaxSave = false;     // WiFi WIFI_PS_MAX_MODEM instead of the default WIFI_PS_MIN_MODEM
     bool  longFskNoCrc = true;     // FSK packets of 65 bytes or more: a failed software CRC is not reported, as on SX127x boards
     bool  fineFskDoppler = true;   // FSK satellites: Doppler retune at 300 Hz instead of 1200 Hz, every 1 s instead of 4 s
-    // Horizon mask: the open sky is the azimuth range from maskOpenFrom clockwise to maskOpenTo (degrees,
-    // 0 = north). A satellite counts as in view at maskElOpen degrees or more inside it, maskElOther elsewhere.
-    // While the satellite being listened to is in view, assignments to other satellites are ignored.
+    // Smart satellite selection: each minute of a pass scores (1 + min(el, 60)/30) x the sky weight at its
+    // azimuth/elevation. dirWeight is the weight (0-100 %) toward N, NE, E, SE, S, SW, W, NW, interpolated in
+    // between; it rises to 100 % from fullEl - 15 deg up to fullEl (above obstacles); below minEl it is 0.
+    // While the current pass scores well, assignments to other satellites are ignored (see MQTT_Client).
     bool  horizonMask = true;
-    int16_t maskOpenFrom = 285;
-    int16_t maskOpenTo = 100;
-    int8_t  maskElOpen = 5;
-    int8_t  maskElOther = 30;
+    uint8_t dirWeight[8] = {100, 100, 70, 20, 10, 30, 80, 100};
+    int8_t  fullEl = 45;
+    int8_t  minEl = 3;
   };
 
   void load();
@@ -35,9 +35,10 @@ namespace Options {
   bool longFskNoCrc();
   bool fineFskDoppler();
 
-  // horizon mask: the elevation needed at this azimuth, and whether a satellite at az/el is in view
-  float maskMinElevation(float az);
+  // sky weight 0..1 for a satellite at az/el (see Values); inView = weight of 50 % or more
+  float skyWeight(float az, float el);
   bool inView(float az, float el);
+  extern const char* const DIR_NAMES[8];
 }
 
 #endif

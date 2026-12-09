@@ -60,8 +60,9 @@ public:
   static bool positionNow(const uint8_t* tle, double& az, double& el);
   // how many of the next minutes (from now, 1-minute steps, at most maxMinutes) the satellite stays inside the
   // horizon mask; 0 when it is not in view now or there is no orbit data
-  // Open sky minutes in the rest of this pass; score (optional) weights each of them by elevation:
-  // 1 + min(el, 60) / 30, so about 1.3 at 10 deg, 2 at 30 deg, 3 at 60 deg and above (closer = stronger)
+  // Minutes of the rest of this pass with a sky weight of 50 % or more (Options::skyWeight); score (optional)
+  // adds up every minute as (1 + min(el, 60) / 30) x sky weight: about 1.3 at 10 deg, 2 at 30 deg and 3 at
+  // 60 deg and above (closer = stronger), times how open the sky is in that direction
   static int minutesInView(const uint8_t* tle, int maxMinutes = 15, float* score = nullptr);
   float dopplerTolerance();      // Hz: retune when the Doppler shift has moved more than this
   uint32_t tleRefreshMs();       // how often loop() recomputes the satellite position and Doppler
