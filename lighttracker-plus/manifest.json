@@ -3,12 +3,12 @@
   {
    "name": "main",
    "title": "LightTracker Plus (recommended)",
-   "commit": "d81f414",
+   "commit": "cce7722",
    "date": "2026-12-09",
-   "notes": "Board support, 410-493 MHz limit on every tune command, one radio configuration per satellite assignment, satellite distance on the dashboard and in the logs, OLED auto-off, battery voltage and history, low battery protection, station options, station performance, packet log with CSV download, long FSK packets sent like SX127x boards and fine FSK Doppler tracking (options), update from GitHub.",
+   "notes": "Board support, 410-493 MHz limit on every tune command, one radio configuration per satellite assignment, satellite distance on the dashboard and in the logs, OLED auto-off, battery voltage and history, low battery protection, station options, station performance, packet log with CSV download (with satellite position and Doppler tuning per packet), long FSK packets sent like SX127x boards and fine FSK Doppler tracking (options), update from GitHub.",
    "file": "tinygs-lighttracker-plus-firmware.bin",
-   "size": 1687776,
-   "sha256": "f7c79f182f98bd7bd7095a818fedee88657b50daf17afac79b7ce7b586f4848d"
+   "size": 1688624,
+   "sha256": "f6fd2af77efc6a974a696120b4ae774961953c334221de0c9e7fd12f211ee8f6"
   }
  ]
 }
