@@ -1,7 +1,7 @@
 /*
   PacketLog.h - Archive of every received packet, including CRC errors and packets dropped by the
   satellite filter, with the raw bytes as read from the radio. Kept in LittleFS (two rotating files,
-  192 KB, about 1000-1500 packets), downloadable as CSV from the dashboard (/packets.csv).
+  192 KB with the 4 MB partition layout, 1 MB with the 8 MB layout), downloadable as CSV from the dashboard (/packets.csv).
 */
 #ifndef PACKET_LOG_H
 #define PACKET_LOG_H
@@ -19,6 +19,7 @@ namespace PacketLog {
   void add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint8_t* data, size_t dataLen);
   uint32_t count();
   uint32_t bytes();
+  uint32_t capacity();   // the most it keeps, from the size of the data partition
   void writeCsv(void (*send)(const String&));
   void clear();
 }

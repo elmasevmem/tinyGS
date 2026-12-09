@@ -43,7 +43,7 @@ namespace {
 
   // ---- history ----
   const uint32_t HIST_INTERVAL_S = 300;          // one point every 5 min
-  const size_t   HIST_LEN        = 576;          // 48 h
+  const size_t   HIST_LEN        = 2016;         // 7 days (12 KB in RAM and in flash)
   const uint8_t  HIST_SAVE_EVERY = 6;            // write to flash every 30 min ...
   const uint16_t HIST_SAVE_LOW_MV = 3400;        // ... or at every point when the battery is low
   const uint32_t HIST_MAGIC      = 0x42484931;   // "BHI1"

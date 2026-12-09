@@ -20,7 +20,7 @@ namespace Battery {
   void  bootCheck();   // call first thing in setup()
   bool  low();         // below the warning level
 
-  // Battery history: one point every 5 min, last 48 h, kept in LittleFS on the "spiffs" partition
+  // Battery history: one point every 5 min, last 7 days, kept in LittleFS on the "spiffs" partition
   // so it survives reboots and an empty battery. Points are in chronological order.
   int   percentFor(uint16_t mv);                         // estimated charge 0-100 for a voltage
   size_t historyCount();

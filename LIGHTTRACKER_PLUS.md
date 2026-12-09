@@ -58,6 +58,28 @@ Later updates only need `firmware.bin` at `0x10000` (or the web OTA page). Setti
 2. Select **Board type: 433MHz QRP Labs LightTracker Plus 1.0 SX1268**.
 3. Enter your Wi-Fi, location and MQTT credentials (from the TinyGS Telegram bot), then save.
 
+## 8 MB partition layout (test, branch `lighttracker-8mb`)
+
+The LightTracker Plus has 8 MB of flash, but `tinygs_4M_partition_table.csv` uses only the first 4 MB. `tinygs_8M_partition_table.csv` (env `ESP32-S3-USB-8MB`) uses all of it:
+
+| Partition | 4 MB layout | 8 MB layout |
+|---|---|---|
+| nvs (settings) | 0x9000, 20 KB | 0x9000, 20 KB (same place) |
+| otadata | 0xe000, 8 KB | 0xe000, 8 KB |
+| app0 / app1 | 2 × 1.69 MB | 2 × 3 MB |
+| spiffs (LittleFS: packet log, histories) | 512 KB | 1.9 MB |
+| coredump | 64 KB | 64 KB |
+
+The firmware adapts to the partition it finds: the packet log keeps 1 MB on the 8 MB layout and 192 KB on the 4 MB layout. The battery and noise histories keep 7 days on both.
+
+A partition table cannot be changed over the air, so switching needs one USB flash. To keep the settings, write the four parts separately; this skips the settings at 0x9000 (`firmware.factory.bin` at 0x0 also works but erases them, because the merged image fills that region):
+
+```
+esptool --chip esp32s3 --port COMx write-flash 0x0 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 firmware.bin
+```
+
+The battery history, statistics and packet log are not moved to the new data partition, so they start empty. Later updates work over the air as before. To go back, write the same four parts with the 4 MB `partitions.bin`.
+
 ## Notes
 
 - **No automatic updates.** The "Automatic Firmware Update" checkbox is hidden in the web panel and not used by the code, so this fork blocks updates from the TinyGS server for this board in `OTA::update()`. Update from the "Update from GitHub" page (prebuilt firmware from the `builds` branch, only when you press Install), the web "Upload new version" page or esptool.

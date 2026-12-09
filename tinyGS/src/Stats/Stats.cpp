@@ -10,10 +10,10 @@
 extern Status status;
 
 namespace {
-  // ---- noise floor: sampled every 60 s, one averaged point every 5 min, last 48 h ----
+  // ---- noise floor: sampled every 60 s, one averaged point every 5 min, last 7 days ----
   const uint32_t NOISE_SAMPLE_MS  = 60000;
   const uint32_t NOISE_INTERVAL_S = 300;
-  const size_t   NOISE_LEN        = 576;
+  const size_t   NOISE_LEN        = 2016;         // 7 days
   const uint8_t  NOISE_SAVE_EVERY = 6;          // write to flash every 30 min
   const char*    NOISE_FILE       = "/noise.bin";
 
@@ -190,7 +190,7 @@ void Stats::writeJson(void (*send)(const String&))
     if (i) c += ",";
     c += "[" + String(days[i].ymd) + "," + String(days[i].ok) + "," + String(days[i].bad) + "]";
   }
-  c += "],\"log\":[" + String(PacketLog::count()) + "," + String(PacketLog::bytes()) + "," + String(Storage::usedBytes()) + "," + String(Storage::totalBytes()) + "]";
+  c += "],\"log\":[" + String(PacketLog::count()) + "," + String(PacketLog::bytes()) + "," + String(Storage::usedBytes()) + "," + String(Storage::totalBytes()) + "," + String(PacketLog::capacity()) + "]";
   c += ",\"sat\":" + jsonStr(status.modeminfo.satellite) + ",\"passes\":[";
   send(c); c = "";
 

@@ -8,10 +8,11 @@ extern Status status;
 
 namespace {
   // Two files used in turn: when the current one is full, the other one is emptied and becomes current,
-  // so the log always holds the newest 96-192 KB of packets.
+  // so the log always holds the newest packets. Each file is 96 KB on the 512 KB data partition of the 4 MB
+  // layout and 512 KB on the 1.9 MB data partition of the 8 MB layout.
   const char*    FILES[2]  = { "/pk0.bin", "/pk1.bin" };
   const char*    CUR_FILE  = "/pkcur";
-  const uint32_t FILE_MAX  = 96 * 1024;
+  uint32_t fileMax() { return Storage::totalBytes() >= 1536 * 1024 ? 512 * 1024 : 96 * 1024; }
   const uint16_t MAGIC     = 0x4B50;   // "PK"
 
   struct __attribute__((packed)) Header {
@@ -138,7 +139,7 @@ void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint
   h.dataLen = same ? 0xFFFF : dataLen;
 
   File f = LittleFS.open(FILES[cur], "a");
-  if (f && f.size() + h.len > FILE_MAX) {
+  if (f && f.size() + h.len > fileMax()) {
     f.close();
     uint8_t next = cur ^ 1;
     // the older file is dropped: the counters now cover only the file that just filled up
@@ -159,6 +160,7 @@ void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint
 
 uint32_t PacketLog::count() { if (!loaded) load(); return nPackets; }
 uint32_t PacketLog::bytes() { if (!loaded) load(); return nBytes; }
+uint32_t PacketLog::capacity() { if (!loaded) load(); return fsReady ? 2 * fileMax() : 0; }
 
 void PacketLog::writeCsv(void (*send)(const String&))
 {
