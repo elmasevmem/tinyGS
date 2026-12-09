@@ -756,6 +756,13 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
         return;
       }
     }
+    else if (Options::get().horizonMask && status.radio_ready && strcmp(newSat, status.modeminfo.satellite) != 0 &&
+             status.modeminfo.tle[0] != 0)
+    {
+      // say why the mask let this switch through, so the decision can be checked against the sky
+      Log::consoleAsync(PSTR("Leaving %s (az %.0f, el %.0f: outside the open sky) for %s"),
+                        status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newSat);
+    }
 
     // The server repeats the assignment every minute, usually unchanged. Reconfiguring the radio each time
     // stops reception for a moment and resets the Doppler tracking, so skip an identical config while the
