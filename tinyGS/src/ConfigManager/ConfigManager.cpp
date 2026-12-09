@@ -728,10 +728,13 @@ void ConfigManager::handleOptions()
     v.longFskNoCrc = server.hasArg("fskcrc");
     v.fineFskDoppler = server.hasArg("finedop");
     v.horizonMask = server.hasArg("mask");
-    if (server.hasArg("mfrom")) v.maskOpenFrom = constrain(server.arg("mfrom").toInt(), 0, 359);
-    if (server.hasArg("mto")) v.maskOpenTo = constrain(server.arg("mto").toInt(), 0, 359);
-    if (server.hasArg("melo")) v.maskElOpen = constrain(server.arg("melo").toInt(), 0, 90);
-    if (server.hasArg("melx")) v.maskElOther = constrain(server.arg("melx").toInt(), 0, 90);
+    for (int i = 0; i < 8; i++)
+    {
+      String k = String("dw") + i;
+      if (server.hasArg(k)) v.dirWeight[i] = constrain(server.arg(k).toInt(), 0, 100);
+    }
+    if (server.hasArg("fullel")) v.fullEl = constrain(server.arg("fullel").toInt(), 15, 90);
+    if (server.hasArg("minel")) v.minEl = constrain(server.arg("minel").toInt(), 0, 30);
     Options::save(v);
     if (WiFi.isConnected())
       Options::apply();
@@ -769,13 +772,15 @@ void ConfigManager::handleOptions()
   s += F("<div class='h'>Retunes the radio when the Doppler shift has moved 300 Hz instead of 1200 Hz, and recomputes it every second instead of every 4 s. FSK at 9.6 kbps is sensitive to a few hundred Hz of offset; LoRa satellites are not affected. The radio is retuned more often during a pass (a few ms each).</div>");
   {
     const Options::Values& o = Options::get();
-    s += String(F("<label><input type='checkbox' name='mask' value='1'")) + (o.horizonMask ? " checked" : "") + F("> Horizon mask: finish passes in the open sky</label>");
-    s += F("<div class='h'>While the satellite being listened to is in your open sky, assignments from the server to other satellites are ignored, so its pass is not cut short; unless it leaves the open sky within 2 minutes and the new satellite stays in it longer (computed from both orbits). Once it leaves the open sky (sets, or moves behind the mask), the next assignment is taken as usual; the server sends one every minute.</div>");
-    s += F("<div class='h'><style>.mi{width:4.5em !important;padding:3px;}</style>Open sky from azimuth <input class='mi' type='number' name='mfrom' min='0' max='359' value='");
-    s += String(o.maskOpenFrom) + F("'>&deg; clockwise to <input class='mi' type='number' name='mto' min='0' max='359' value='");
-    s += String(o.maskOpenTo) + F("'>&deg; (0 = north, 90 = east), from <input class='mi' type='number' name='melo' min='0' max='90' value='");
-    s += String(o.maskElOpen) + F("'>&deg; elevation; elsewhere from <input class='mi' type='number' name='melx' min='0' max='90' value='");
-    s += String(o.maskElOther) + F("'>&deg;.</div>");
+    s += String(F("<label><input type='checkbox' name='mask' value='1'")) + (o.horizonMask ? " checked" : "") + F("> Smart satellite selection</label>");
+    s += F("<div class='h'>Every minute of a pass scores by elevation (a satellite overhead is 3-4 times closer than one on the horizon: 1.3 at 10&deg;, 2 at 30&deg;, 3 at 60&deg; and above) times how open your sky is in that direction (below). While the satellite being listened to still has a good part of its pass ahead, assignments to other satellites are ignored unless their pass scores 1.5 times as much, or the current one has 2 minutes or less left. Turned-down assignments are taken up again when the current pass is over. Off: every assignment from the server is taken at once.</div>");
+    s += F("<div class='h'><style>.mi{width:3.6em !important;padding:3px;} .dw{display:inline-block;margin:2px 8px 2px 0;}</style>How open the sky is toward (0 = blocked, 100 = open; in between is interpolated):<br>");
+    for (int i = 0; i < 8; i++)
+      s += String(F("<span class='dw'>")) + Options::DIR_NAMES[i] + F(" <input class='mi' type='number' name='dw") + i +
+           F("' min='0' max='100' value='") + o.dirWeight[i] + F("'>%</span>");
+    s += F("<br>All directions count as open from <input class='mi' type='number' name='fullel' min='15' max='90' value='");
+    s += String(o.fullEl) + F("'>&deg; elevation (rising over the 15&deg; below it), nothing counts below <input class='mi' type='number' name='minel' min='0' max='30' value='");
+    s += String(o.minEl) + F("'>&deg;.</div>");
   }
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
   s += F("<div class='opt' style='font-size:0.85em;color:#555;margin-top:10px;'>Compare the battery history chart on the dashboard before and after a change to see how long the battery lasts.</div>");

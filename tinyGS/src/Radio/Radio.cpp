@@ -198,10 +198,9 @@ int Radio::minutesInView(const uint8_t* tle, int maxMinutes, float* score)
     sat.elaz(qth, el, az);
     if (el > 0) up = true;
     else if (up || k >= 3) break;
-    if (Options::inView(az, el)) {
-      minutes++;
-      if (score) *score += 1.0f + (float)(el < 60 ? el : 60) / 30.0f;
-    }
+    float w = Options::skyWeight(az, el);
+    if (w >= 0.5f) minutes++;
+    if (score) *score += (1.0f + (float)(el < 60 ? el : 60) / 30.0f) * w;
     dt.add(60.0 / 86400.0);
   }
   return minutes;
