@@ -29,6 +29,7 @@
 #include "../Stats/Stats.h"
 #include "../Options/Options.h"
 #include "../Battery/Battery.h"
+#include "../Logger/ConsoleLog.h"
 #include <esp_ota_ops.h>
 
 
@@ -581,6 +582,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
   {
     Stats::flush();
     Battery::flush();
+    ConsoleLog::flush();
     ESP.restart();
   }
 

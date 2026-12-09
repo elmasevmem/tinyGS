@@ -19,6 +19,7 @@
 
 #include "Logger.h"
 #include "time.h"
+#include "ConsoleLog.h"
 
 char Log::logIdx = 1;
 Log::LoggingLevels Log::logLevel = LOG_LEVEL;
@@ -192,6 +193,8 @@ void Log::AddLog(Log::LoggingLevels level, const char* logData)
 {
   if (level > Log::logLevel)
     return;
+
+  ConsoleLog::add(logData);   // also kept in flash, downloadable from the dashboard
 
   char timeStr[10];  // "13:45:21 "
   time_t currentTime = time (NULL);

@@ -65,6 +65,8 @@ constexpr auto OPTIONS_URL = "/options";
 constexpr auto GITHUB_UPDATE_URL = "/ghupdate";
 constexpr auto PACKETS_CSV_URL = "/packets.csv";
 constexpr auto PACKETS_CLEAR_URL = "/packets-clear";
+constexpr auto CONSOLE_TXT_URL = "/console.txt";
+constexpr auto CONSOLE_CLEAR_URL = "/console-clear";
 
 const char TITLE_TEXT[] PROGMEM = "TinyGS Configuration";
 
@@ -314,6 +316,8 @@ private:
   void handleGithubUpdate();
   void handlePacketsCsv();
   void handlePacketsClear();
+  void handleConsoleTxt();
+  void handleConsoleClear();
   bool checkAuth();
   void handleBoardTemplateRequest();
   void handleRestart();

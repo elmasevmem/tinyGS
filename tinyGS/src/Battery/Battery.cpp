@@ -8,6 +8,7 @@
 #include "../Storage/Storage.h"
 #include "../Options/Options.h"
 #include "../Stats/Stats.h"
+#include "../Logger/ConsoleLog.h"
 #include <WiFi.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
@@ -187,6 +188,7 @@ void Battery::update()
     Log::console(PSTR("Battery %.2f V: below %.2f V, turning off radio, display and WiFi and sleeping. Charge the battery; the station resumes from %.2f V."), v, LOW_CUTOFF_V, LOW_RESUME_V);
     histSave();
     Stats::flush();
+    ConsoleLog::flush();
     delay(500);   // let the log reach the console
     if (Radio::getInstance().isReady())
       Radio::getInstance().moduleSleep();

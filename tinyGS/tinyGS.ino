@@ -83,6 +83,7 @@
 #include "src/Battery/Battery.h"
 #include "src/Options/Options.h"
 #include "src/Stats/Stats.h"
+#include "src/Logger/ConsoleLog.h"
 #include "src/OTA/GithubUpdate.h"
 
 
@@ -294,6 +295,7 @@ void loop() {
   ArduinoOTA.handle();
   handleSerial();
   Battery::update();   // also while WiFi / MQTT are down, for the low battery protection
+  ConsoleLog::loop();  // writes the console lines collected in RAM to flash every 30 s
 
   if (configManager.getState () < IOTWEBCONF_STATE_AP_MODE) // not ready or not configured
   {
@@ -429,6 +431,7 @@ void handleRawSerial()
         ESP.restart();
         break;
       case 'b':
+        ConsoleLog::flush();
         Stats::flush();
         Battery::flush();
         ESP.restart();

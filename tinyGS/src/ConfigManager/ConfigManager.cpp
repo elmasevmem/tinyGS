@@ -28,6 +28,7 @@
 #include "../Options/Options.h"
 #include "../Stats/Stats.h"
 #include "../Stats/PacketLog.h"
+#include "../Logger/ConsoleLog.h"
 #include "../OTA/GithubUpdate.h"
 #include <esp_timer.h>
 
@@ -144,6 +145,8 @@ ConfigManager::ConfigManager()
   server.on(OPTIONS_URL, [this] { handleOptions(); });
   server.on(GITHUB_UPDATE_URL, [this] { handleGithubUpdate(); });
   server.on(PACKETS_CSV_URL, [this] { handlePacketsCsv(); });
+  server.on(CONSOLE_TXT_URL, [this] { handleConsoleTxt(); });
+  server.on(CONSOLE_CLEAR_URL, HTTP_POST, [this] { handleConsoleClear(); });
   server.on(PACKETS_CLEAR_URL, HTTP_POST, [this] { handlePacketsClear(); });
   setupUpdateServer(
       [this](const char *updatePath) { httpUpdater.setup(&server, updatePath); },
@@ -397,6 +400,7 @@ void ConfigManager::handleDashboard()
     s += FPSTR(BATTERY_HISTORY_BLOCK);
   s += FPSTR(PERF_BLOCK);
   s += FPSTR(IOTWEBCONF_CONSOLE_BODY_INNER);
+  s += "<div style='font-size:0.85em;color:#555;margin:4px 0 0 0;'>The console log is also kept in flash (" + String(ConsoleLog::bytes() / 1024) + " of " + String(ConsoleLog::capacity() / 1024) + " KB, written every 30 s). <a href='" + String(CONSOLE_TXT_URL) + "'>Download log</a> &middot; <form method='post' action='" + String(CONSOLE_CLEAR_URL) + "' style='display:inline' onsubmit=\"return confirm('Delete the saved console log?')\"><button type='submit' style='width:auto;line-height:1.4rem;font-size:0.8rem;padding:0 8px;background-color:#999;'>Clear</button></form></div>";
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(OPTIONS_URL) + "';\">Station options</button><br />";
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
   s += FPSTR(IOTWEBCONF_HTML_END);
@@ -886,6 +890,35 @@ void ConfigManager::handlePacketsCsv()
   server.sendContent("");
 }
 
+// Console log kept in flash (ConsoleLog), oldest first
+void ConfigManager::handleConsoleTxt()
+{
+  if (!checkAuth())
+    return;
+  char name[80];
+  time_t now = time(NULL);
+  struct tm lt;
+  localtime_r(&now, &lt);
+  snprintf(name, sizeof(name), "attachment; filename=\"tinygs-console-%04d%02d%02d-%02d%02d.txt\"",
+           lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min);
+  server.sendHeader(F("Content-Disposition"), name);
+  server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, F("text/plain; charset=UTF-8"), "");
+  perfServer = &server;
+  ConsoleLog::writeText(sendPerfChunk);
+  server.sendContent("");
+}
+
+void ConfigManager::handleConsoleClear()
+{
+  if (!checkAuth())
+    return;
+  ConsoleLog::clear();
+  server.sendHeader(F("Location"), DASHBOARD_URL);
+  server.send(303, F("text/plain"), "");
+}
+
 void ConfigManager::handlePacketsClear()
 {
   if (!checkAuth())
@@ -922,6 +955,7 @@ void ConfigManager::handleRestart()
   server.send(200, "text/html; charset=UTF-8", s);
   Stats::flush();
   Battery::flush();
+  ConsoleLog::flush();
   delay(100);
   ESP.restart();
 }

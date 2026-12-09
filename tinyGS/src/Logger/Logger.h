@@ -25,7 +25,7 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
-#define MAX_LOG_SIZE 4000
+#define MAX_LOG_SIZE 16000   // web console buffer, about 250 lines (the line index is one byte)
 #define LOG_LEVEL    LOG_LEVEL_NONE
 #define MAX_ASYNC_LOG_SIZE 320
 #define LOG_QUEUE_SIZE 30
