@@ -91,6 +91,8 @@ struct Tle {
   double       dSatLON  = 0;           // Satellite longitude
   double       dSatAZ   = 0;           // Satellite azimuth
   double       dSatEL   = 0;           // Satellite elevation
+  double       dSatRange = 0;          // Distance from the station to the satellite, km
+  double       dSatALT  = 0;           // Satellite altitude above the Earth's equatorial radius, km
   double       tgsALT   = 500;         // station altitude 
   uint16_t     refresh  = 4000;        // TLE refresh calculation timing in ms      
   uint16_t     freqTol  = 1200;        // Frequency doppler tolerance to update modem 

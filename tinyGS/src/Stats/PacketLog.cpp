@@ -13,7 +13,8 @@ namespace {
   const char*    FILES[2]  = { "/pk0.bin", "/pk1.bin" };
   const char*    CUR_FILE  = "/pkcur";
   uint32_t fileMax() { return Storage::totalBytes() >= 1536 * 1024 ? 512 * 1024 : 96 * 1024; }
-  const uint16_t MAGIC     = 0x4B50;   // "PK"
+  const uint16_t MAGIC     = 0x4B50;   // "PK": first record format
+  const uint16_t MAGIC2    = 0x4B51;   // second format: Header followed by Position
 
   struct __attribute__((packed)) Header {
     uint16_t magic;
@@ -31,6 +32,24 @@ namespace {
     uint16_t rawLen;
     uint16_t dataLen;    // 0xFFFF: same bytes as raw
   };
+  struct __attribute__((packed)) Position {   // where the satellite was, from its orbit data (MAGIC2 records)
+    float    elevation;  // deg, -999 when there was no orbit data
+    float    azimuth;    // deg
+    float    range;      // km
+  };
+
+  // reads a record header of either format; false at the end of the file or on a broken record
+  bool readHeader(File& f, Header& h, Position& p)
+  {
+    if (f.read((uint8_t*)&h, sizeof(h)) != sizeof(h)) return false;
+    if (h.magic == MAGIC2) {
+      if (h.len < sizeof(h) + sizeof(p) || f.read((uint8_t*)&p, sizeof(p)) != sizeof(p)) return false;
+      return true;
+    }
+    p.elevation = -999; p.azimuth = 0; p.range = 0;
+    return h.magic == MAGIC && h.len >= sizeof(h);
+  }
+  size_t headerSize(const Header& h) { return sizeof(Header) + (h.magic == MAGIC2 ? sizeof(Position) : 0); }
 
   bool     loaded = false;
   bool     fsReady = false;
@@ -43,11 +62,11 @@ namespace {
     File f = LittleFS.open(name, "r");
     if (!f) return;
     Header h;
-    while (f.read((uint8_t*)&h, sizeof(h)) == sizeof(h)) {
-      if (h.magic != MAGIC || h.len < sizeof(h)) break;
+    Position p;
+    while (readHeader(f, h, p)) {
       nPackets++;
       nBytes += h.len;
-      if (!f.seek(f.position() + h.len - sizeof(h))) break;
+      if (!f.seek(f.position() + h.len - headerSize(h))) break;
     }
     f.close();
   }
@@ -87,8 +106,8 @@ namespace {
     File f = LittleFS.open(name, "r");
     if (!f) return;
     Header h;
-    while (f.read((uint8_t*)&h, sizeof(h)) == sizeof(h)) {
-      if (h.magic != MAGIC || h.len < sizeof(h)) break;
+    Position pos;
+    while (readHeader(f, h, pos)) {
       time_t t = h.t;
       struct tm g;
       gmtime_r(&t, &g);
@@ -106,6 +125,12 @@ namespace {
       hex(c, f, h.rawLen);
       c += ',';
       if (h.dataLen != 0xFFFF) hex(c, f, h.dataLen);
+      if (pos.elevation > -900) {
+        snprintf(line, sizeof(line), ",%.1f,%.1f,%.0f", pos.elevation, pos.azimuth, pos.range);
+        c += line;
+      } else {
+        c += ",,,";
+      }
       c += "\r\n";
       if (c.length() > 1200) { send(c); c = ""; }
     }
@@ -123,8 +148,16 @@ void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint
   if (dataLen > 2048) dataLen = 2048;
 
   Header h = {};
-  h.magic = MAGIC;
-  h.len = sizeof(h) + rawLen + dataLen;
+  h.magic = MAGIC2;
+  h.len = sizeof(h) + sizeof(Position) + rawLen + dataLen;
+  Position pos;
+  if (status.modeminfo.tle[0] != 0) {
+    pos.elevation = status.tle.dSatEL;
+    pos.azimuth = status.tle.dSatAZ;
+    pos.range = status.tle.dSatRange;
+  } else {
+    pos.elevation = -999; pos.azimuth = 0; pos.range = 0;
+  }
   h.t = status.lastPacketInfo.unix_time;
   h.usec = (uint32_t)(status.lastPacketInfo.usec_time % 1000000LL);
   h.freq = status.modeminfo.frequency;
@@ -151,6 +184,7 @@ void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint
   }
   if (!f) return;
   f.write((const uint8_t*)&h, sizeof(h));
+  f.write((const uint8_t*)&pos, sizeof(pos));
   if (rawLen) f.write(raw, rawLen);
   if (dataLen) f.write(data, dataLen);
   f.close();
@@ -165,7 +199,7 @@ uint32_t PacketLog::capacity() { if (!loaded) load(); return fsReady ? 2 * fileM
 void PacketLog::writeCsv(void (*send)(const String&))
 {
   if (!loaded) load();
-  String c = F("time_utc,satellite,mode,frequency_mhz,doppler_hz,rssi_dbm,snr_db,frequency_error_hz,crc_error,filtered,sent_to_tinygs,raw_bytes,data_bytes,raw_hex,data_hex\r\n");
+  String c = F("time_utc,satellite,mode,frequency_mhz,doppler_hz,rssi_dbm,snr_db,frequency_error_hz,crc_error,filtered,sent_to_tinygs,raw_bytes,data_bytes,raw_hex,data_hex,elevation_deg,azimuth_deg,distance_km\r\n");
   if (fsReady) {
     csvFile(FILES[cur ^ 1], c, send);   // older file first
     csvFile(FILES[cur], c, send);
