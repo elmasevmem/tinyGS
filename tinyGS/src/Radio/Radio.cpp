@@ -776,7 +776,13 @@ uint8_t Radio::listen()
       board_t board;
       ConfigManager::getInstance().getBoardConfig(board);
       // check CRC by software if pckt is <65 bytes, of if it's bigger only for modules SX126x 
-      if (frame_error==0 && status.modeminfo.crc_by_sw && ( board.L_radio==RADIO_SX1268 || board.L_radio==RADIO_SX1262 || respLen < 65 )){
+      // A CRC needs its size and polynomial: when the assignment does not carry them (they read as 0) the
+      // computed value is always 0 and every packet would fail, so the check is skipped (logged below).
+      bool crcSettingsOk = status.modeminfo.crc_nbytes > 0 && status.modeminfo.crc_poly != 0;
+      if (status.modeminfo.crc_by_sw && !crcSettingsOk)
+        Log::consoleAsync(PSTR("CRC check skipped: the assignment has no CRC size or polynomial (%u bytes, poly %X)"),
+                          (unsigned)status.modeminfo.crc_nbytes, (unsigned)status.modeminfo.crc_poly);
+      if (frame_error==0 && status.modeminfo.crc_by_sw && crcSettingsOk && ( board.L_radio==RADIO_SX1268 || board.L_radio==RADIO_SX1262 || respLen < 65 )){
         size_t newsize=respLen-status.modeminfo.crc_nbytes;
         RadioLibCRCInstance.size = status.modeminfo.crc_nbytes*8;
         RadioLibCRCInstance.poly = status.modeminfo.crc_poly;
@@ -800,7 +806,10 @@ uint8_t Radio::listen()
         }else{
           crcfield=msb*256+lsb;
         }
-        Log::consoleAsync(PSTR("Received CRC: %X Calculated CRC: %X"),crcfield,fcs);
+        Log::consoleAsync(PSTR("Received CRC: %X Calculated CRC: %X (server CRC settings: %u bytes, poly %X, init %X, xor %X, refIn %u, refOut %u)"),
+                          crcfield, fcs, (unsigned)status.modeminfo.crc_nbytes, (unsigned)status.modeminfo.crc_poly,
+                          (unsigned)status.modeminfo.crc_init, (unsigned)status.modeminfo.crc_finalxor,
+                          (unsigned)status.modeminfo.crc_refIn, (unsigned)status.modeminfo.crc_refOut);
         if ((  status.modeminfo.framing==1  //framing=1 -> NRZS -> AX.25 Frame
             || status.modeminfo.framing==3  //framing=3 -> Scrambled(x17x12) -> NRZS -> AX.25  
             ) && respLen>=16
