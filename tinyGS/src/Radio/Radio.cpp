@@ -175,8 +175,9 @@ bool Radio::positionNow(const uint8_t* tle, double& az, double& el)
   return true;
 }
 
-int Radio::minutesInView(const uint8_t* tle, int maxMinutes)
+int Radio::minutesInView(const uint8_t* tle, int maxMinutes, float* score)
 {
+  if (score) *score = 0;
   time_t now = time(NULL);
   if (now < 1600000000 || tle[0] == 0)
     return 0;
@@ -197,7 +198,10 @@ int Radio::minutesInView(const uint8_t* tle, int maxMinutes)
     sat.elaz(qth, el, az);
     if (el > 0) up = true;
     else if (up || k >= 3) break;
-    if (Options::inView(az, el)) minutes++;
+    if (Options::inView(az, el)) {
+      minutes++;
+      if (score) *score += 1.0f + (float)(el < 60 ? el : 60) / 30.0f;
+    }
     dt.add(60.0 / 86400.0);
   }
   return minutes;

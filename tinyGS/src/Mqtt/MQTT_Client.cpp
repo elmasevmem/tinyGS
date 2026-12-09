@@ -624,18 +624,20 @@ void MQTT_Client::retakeRejected()
     return;   // the current pass still has open sky
   RejectedAssignment* best = nullptr;
   int bestLeft = 0;
+  float bestScore = 0;
   for (auto& r : rejected)
   {
     uint8_t tle[64] = {0};
     if (r.at == 0 || !rejectedTle(r, tle))
       continue;
-    int left = Radio::minutesInView(tle);
-    if (left > bestLeft) { best = &r; bestLeft = left; }
+    float score = 0;
+    int left = Radio::minutesInView(tle, 15, &score);
+    if (left > 0 && score > bestScore) { best = &r; bestLeft = left; bestScore = score; }
   }
   if (!best)
     return;
-  Log::console(PSTR("Taking up %s again (turned down %lu min ago, %d min in the open sky this pass)"),
-               best->sat, (unsigned long)((millis() - best->at) / 60000), bestLeft);
+  Log::console(PSTR("Taking up %s again (turned down %lu min ago, %d min / score %.1f in the open sky this pass)"),
+               best->sat, (unsigned long)((millis() - best->at) / 60000), bestLeft, bestScore);
   static uint8_t buf[sizeof(best->payload)];
   uint16_t len = best->len;
   memcpy(buf, best->payload, len);
@@ -815,7 +817,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     if (Options::get().horizonMask && status.radio_ready && strcmp(newSat, status.modeminfo.satellite) != 0 &&
         status.modeminfo.tle[0] != 0)
     {
-      int curLeft = Radio::minutesInView(status.modeminfo.tle);
+      float curScore = 0, newScore = 0;
+      int curLeft = Radio::minutesInView(status.modeminfo.tle, 15, &curScore);
       if (curLeft > 0)
       {
         uint8_t newTle[64] = {0};
@@ -826,12 +829,14 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
         if (b64 && strlen(b64) <= 84 &&
             mbedtls_base64_decode(newTle, sizeof(newTle), &outLen, (const unsigned char*)b64, strlen(b64)) == 0)
           newKnown = Radio::positionNow(newTle, naz, nel);
-        int newLeft = newKnown ? Radio::minutesInView(newTle) : 0;
-        bool curOpenNow = Options::inView(status.tle.dSatAZ, status.tle.dSatEL);
-        if (newLeft > curLeft && (curLeft <= 2 || !curOpenNow))
+        int newLeft = newKnown ? Radio::minutesInView(newTle, 15, &newScore) : 0;
+        // Each open sky minute is weighted by elevation (a satellite overhead is 3-4 times closer than one on
+        // the horizon). Switch when the new pass is clearly better (score 1.5 times or more), or when the
+        // current one is nearly over and the new one lasts longer.
+        if (newLeft > 0 && (newScore >= 1.5f * curScore || (curLeft <= 2 && newLeft > curLeft)))
         {
-          Log::consoleAsync(PSTR("Switching from %s (az %.0f, el %.0f, %d min in the open sky this pass) to %s (az %.0f, el %.0f, %d min)"),
-                            status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat, naz, nel, newLeft);
+          Log::consoleAsync(PSTR("Switching from %s (az %.0f, el %.0f, %d min / score %.1f in the open sky this pass) to %s (az %.0f, el %.0f, %d min / score %.1f)"),
+                            status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newSat, naz, nel, newLeft, newScore);
         }
         else
         {
@@ -843,11 +848,11 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
             strncpy(lastSkipped, newSat, sizeof(lastSkipped) - 1);
             lastSkipLog = millis();
             if (newKnown)
-              Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min in the open sky this pass); not switching to %s (az %.0f, el %.0f, %d min)"),
-                                status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat, naz, nel, newLeft);
+              Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f in the open sky this pass); not switching to %s (az %.0f, el %.0f, %d min / score %.1f)"),
+                                status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newSat, naz, nel, newLeft, newScore);
             else
-              Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min in the open sky this pass); not switching to %s (no orbit data)"),
-                                status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat);
+              Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f in the open sky this pass); not switching to %s (no orbit data)"),
+                                status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newSat);
           }
           return;
         }
