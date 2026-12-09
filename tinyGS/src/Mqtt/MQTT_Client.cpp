@@ -864,12 +864,37 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     // The server repeats the assignment every minute, usually unchanged. Reconfiguring the radio each time
     // stops reception for a moment and resets the Doppler tracking, so skip an identical config while the
     // radio is listening. A changed satellite, modem setting or orbit data changes the payload.
-    uint32_t hash = 2166136261u;   // FNV-1a
-    for (unsigned int i = 0; i < length; i++)
-      hash = (hash ^ payload[i]) * 16777619u;
+    // The orbit data (tle/tlx) is left out of the hash: the server sends a fresh copy of it with some
+    // assignments every minute (e.g. Surv-ET-001), and that alone is no reason to restart the receiver.
+    const char* orbitB64 = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
+    bool orbitComp = doc.containsKey("tle");
+    uint32_t hash = 2166136261u;   // FNV-1a over the assignment without the orbit data
+    {
+      StaticJsonDocument<768> rest;
+      rest.set(doc);
+      rest.remove("tle");
+      rest.remove("tlx");
+      static char restBuf[1024];
+      size_t n = serializeJson(rest, restBuf, sizeof(restBuf));
+      for (size_t i = 0; i < n; i++)
+        hash = (hash ^ (uint8_t)restBuf[i]) * 16777619u;
+      hash = (hash ^ (orbitB64 ? (orbitComp ? 2u : 1u) : 0u)) * 16777619u;   // with / without Doppler compensation
+    }
     if (hash == lastBegineHash && status.radio_ready)
     {
-      Log::debug(PSTR("Same modem config for %s, radio not reconfigured"), status.modeminfo.satellite);
+      // same modem settings: take the new orbit data without reconfiguring the radio
+      uint8_t newTle[64] = {0};
+      size_t outLen = 0;
+      if (orbitB64 && strlen(orbitB64) <= 84 &&
+          mbedtls_base64_decode(newTle, sizeof(newTle), &outLen, (const unsigned char*)orbitB64, strlen(orbitB64)) == 0 &&
+          outLen <= sizeof(status.modeminfo.tle) &&
+          memcmp(newTle, status.modeminfo.tle, sizeof(status.modeminfo.tle)) != 0)
+      {
+        memcpy(status.modeminfo.tle, newTle, sizeof(status.modeminfo.tle));
+        Log::debug(PSTR("New orbit data for %s, radio not reconfigured"), status.modeminfo.satellite);
+      }
+      else
+        Log::debug(PSTR("Same modem config for %s, radio not reconfigured"), status.modeminfo.satellite);
       return;
     }
  
