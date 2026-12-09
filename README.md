@@ -8,7 +8,7 @@ Built with `pio run -e ESP32-S3-USB`.
 
 | File | Branch | Commit | Contents |
 |---|---|---|---|
-| `tinygs-lighttracker-plus-*.bin` | `main` | `afa272a` | **Recommended.** Board support, 410 MHz limit, OLED auto-off, server OTA blocked, battery voltage / % (calibrated ×6.78) and SoC temperature on the OLED; Power card on the web dashboard with battery, SoC temperature, boot time and uptime, plus a 48 h battery history chart; low battery protection (deep sleep below 3.30 V); Station options page (checkboxes); Station performance card (noise floor, packets, next passes, packet log with CSV download); Update from GitHub page; one radio configuration per satellite assignment |
+| `tinygs-lighttracker-plus-*.bin` | `main` | `2e4eee2` | **Recommended.** Board support, 410 MHz limit, OLED auto-off, server OTA blocked, battery voltage / % (calibrated ×6.78) and SoC temperature on the OLED; Power card on the web dashboard with battery, SoC temperature, boot time and uptime, plus a 48 h battery history chart; low battery protection (deep sleep below 3.30 V); Station options page (checkboxes); Station performance card (noise floor, packets, next passes, packet log with CSV download); Update from GitHub page; one radio configuration per satellite assignment |
 
 - `*-factory.bin`: first install, write at address `0x0` (bootloader + partitions + app).
 - `*-firmware.bin`: update, write at `0x10000` or upload on the web "Firmware Update" page. Settings are kept.
@@ -19,9 +19,9 @@ esptool --chip esp32s3 --port COMx write-flash 0x10000 tinygs-lighttracker-plus-
 
 Checksums are in `lighttracker-plus/SHA256SUMS`.
 
-## 8 MB partition layout (test)
+## 8 MB partition layout (recommended for the LightTracker Plus)
 
-`lighttracker-plus-8mb/` holds a build with the 8 MB partition table (branch `lighttracker-8mb`, commit `cf08f3b`). It needs one USB flash; see the README in that folder.
+`lighttracker-plus-8mb/` holds the same firmware (commit `2e4eee2`) with the bootloader and the 8 MB partition table. Switching from the 4 MB layout needs one USB flash, see the README in that folder; tested on the board with the settings kept. After that, updates from the "Update from GitHub" page work as before: the firmware adapts to the layout it finds.
 
 ## Update from GitHub
 
