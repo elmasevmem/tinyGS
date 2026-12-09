@@ -29,6 +29,7 @@
 //04/08/2023
 #include "../BitCode/BitCode.h"
 #include "../Stats/Stats.h"
+#include "../Stats/PacketLog.h"
 
 #define CHECK_ERROR(errCode) { int16_t _e = (errCode); if (_e != RADIOLIB_ERR_NONE) { Log::console(PSTR("Radio failed, code %d (Radio.cpp:%d, %s %s @ %.4f MHz)\n Check that the configuration is valid for your board"), _e, __LINE__, status.modeminfo.satellite, status.modeminfo.modem_mode, status.modeminfo.frequency); status.radio_error=_e; return _e; } }
 
@@ -752,6 +753,8 @@ uint8_t Radio::listen()
       if (filter_flag)
       {
         Log::consoleAsync(PSTR("Filter enabled, doesn't looks like the expected satellite packet"));
+        PacketLog::add(PacketLog::FILTERED | (status.lastPacketInfo.crc_error ? PacketLog::CRC_ERROR : 0),
+                       respFrame_raw, respLenRaw, respFrame, respLen);
         delete[] respFrame;
         delete[] respFrame_raw;
         startRx();
@@ -762,6 +765,7 @@ uint8_t Radio::listen()
 //    status.lastPacketInfo.crc_error = false;
     Stats::recordPacket(status.modeminfo.satellite, status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
                         status.lastPacketInfo.frequencyerror, respLen, status.lastPacketInfo.crc_error);
+    PacketLog::add(status.lastPacketInfo.crc_error ? PacketLog::CRC_ERROR : 0, respFrame_raw, respLenRaw, respFrame, respLen);
     MQTT_Client::getInstance().queueRx(base64::encode(respFrame, respLen), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
   }
   else if (state == RADIOLIB_ERR_CRC_MISMATCH || status.lastPacketInfo.crc_error )
@@ -772,11 +776,15 @@ uint8_t Radio::listen()
     // if filter is active, filter the CRC errors
     if (status.modeminfo.filter[0] == 0)
     {
+      Stats::recordPacket(status.modeminfo.satellite, status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
+                          status.lastPacketInfo.frequencyerror, respLenRaw, true);
+      PacketLog::add(PacketLog::CRC_ERROR, respFrame_raw, respLenRaw, nullptr, 0);
       MQTT_Client::getInstance().queueRx(base64::encode("Error_CRC"), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
     }
     else
     {
       Log::consoleAsync(PSTR("Filter enabled, Error CRC filtered"));
+      PacketLog::add(PacketLog::CRC_ERROR | PacketLog::FILTERED, respFrame_raw, respLenRaw, nullptr, 0);
       delete[] respFrame;
       delete[] respFrame_raw;
       startRx();
