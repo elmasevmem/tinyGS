@@ -3,22 +3,12 @@
   {
    "name": "main",
    "title": "LightTracker Plus (recommended)",
-   "commit": "e921f06",
-   "date": "2026-12-07",
-   "notes": "Board support, 410-493 MHz limit on every tune command, OLED auto-off, battery voltage and history, low battery protection, station options, station performance, update from GitHub.",
+   "commit": "1824ad8",
+   "date": "2026-12-09",
+   "notes": "Board support, 410-493 MHz limit on every tune command, one radio configuration per satellite assignment, OLED auto-off, battery voltage and history, low battery protection, station options, station performance, packet log with CSV download, update from GitHub.",
    "file": "tinygs-lighttracker-plus-firmware.bin",
-   "size": 1677104,
-   "sha256": "a5cbe53500504ee1e753b788edcea21c19f59db941dfddbadc87097450ddd404"
-  },
-  {
-   "name": "tune-fix",
-   "title": "Tune fixes (test)",
-   "commit": "efcb82d",
-   "date": "2026-12-07",
-   "notes": "main plus: the freq, begin_lora and begin_fsk commands work (they used an unset radio pointer), the radio is configured once per satellite assignment and unchanged repeats are skipped, and a stuck radio lock on oversized orbit data is fixed. Branch fix-remote-tune-commands.",
-   "file": "tinygs-lighttracker-tune-fix-firmware.bin",
-   "size": 1676576,
-   "sha256": "81f913941c034ac8f99c68883cd4495c3eff3ab0d4dcd91eb4d72413c700eec9"
+   "size": 1684640,
+   "sha256": "7dc37feb6edf19b1d6b4e4e805cbabd233bdc6152106f6cf42be765a2f775cba"
   }
  ]
 }
