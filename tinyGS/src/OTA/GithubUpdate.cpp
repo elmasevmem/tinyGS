@@ -18,25 +18,37 @@ namespace {
   int lastPct = -1;
 }
 
-bool GithubUpdate::check(String& error)
+static bool fetch(const String& url, bool api, String& body, String& error)
 {
   WiFiClientSecure client;
   client.useBuiltinCACertBundle();
   HTTPClient http;
   http.setTimeout(15000);
-  String url = String(BASE_URL) + "manifest.json";
   if (!http.begin(client, url)) {
     error = "could not start the HTTPS connection";
     return false;
   }
+  if (api)
+    http.addHeader("Accept", "application/vnd.github.raw");
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
     error = code < 0 ? http.errorToString(code) : ("HTTP " + String(code));
     http.end();
     return false;
   }
-  String body = http.getString();
+  body = http.getString();
   http.end();
+  return true;
+}
+
+bool GithubUpdate::check(String& error)
+{
+  String body, apiError;
+  if (!fetch(String(API_URL) + "manifest.json" + API_REF, true, body, apiError)) {
+    Log::console(PSTR("Update from GitHub: API not available (%s), using raw.githubusercontent.com"), apiError.c_str());
+    if (!fetch(String(BASE_URL) + "manifest.json", false, body, error))
+      return false;
+  }
 
   DynamicJsonDocument doc(6144);
   DeserializationError e = deserializeJson(doc, body);
@@ -105,7 +117,15 @@ void GithubUpdate::loop()
       Log::console(PSTR("Update from GitHub: %d%%"), pct);
     }
   });
-  t_httpUpdate_return ret = httpUpdate.update(client, String(BASE_URL) + b.file);
+  // the API first (newest file), then raw.githubusercontent.com
+  t_httpUpdate_return ret = httpUpdate.update(client, String(API_URL) + b.file + API_REF, "",
+                                              [](HTTPClient* h) { h->addHeader("Accept", "application/vnd.github.raw"); });
+  if (ret == HTTP_UPDATE_FAILED) {
+    Log::console(PSTR("Update from GitHub: API download failed (%s), trying raw.githubusercontent.com"), httpUpdate.getLastErrorString().c_str());
+    WiFiClientSecure client2;
+    client2.useBuiltinCACertBundle();
+    ret = httpUpdate.update(client2, String(BASE_URL) + b.file);
+  }
   if (ret == HTTP_UPDATE_FAILED) {
     lastErr = "(" + String(httpUpdate.getLastError()) + ") " + httpUpdate.getLastErrorString();
     Log::console(PSTR("Update from GitHub failed: %s"), lastErr.c_str());

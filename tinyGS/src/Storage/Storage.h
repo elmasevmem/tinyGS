@@ -5,8 +5,12 @@
 #ifndef STORAGE_H
 #define STORAGE_H
 
+#include <stddef.h>
+
 namespace Storage {
   bool begin();   // mounts once; false if the partition cannot be mounted (data then stays in RAM only)
+  size_t usedBytes();
+  size_t totalBytes();
 }
 
 #endif

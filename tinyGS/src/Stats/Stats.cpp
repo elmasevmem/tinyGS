@@ -190,7 +190,7 @@ void Stats::writeJson(void (*send)(const String&))
     if (i) c += ",";
     c += "[" + String(days[i].ymd) + "," + String(days[i].ok) + "," + String(days[i].bad) + "]";
   }
-  c += "],\"log\":[" + String(PacketLog::count()) + "," + String(PacketLog::bytes()) + "]";
+  c += "],\"log\":[" + String(PacketLog::count()) + "," + String(PacketLog::bytes()) + "," + String(Storage::usedBytes()) + "," + String(Storage::totalBytes()) + "]";
   c += ",\"sat\":" + jsonStr(status.modeminfo.satellite) + ",\"passes\":[";
   send(c); c = "";
 

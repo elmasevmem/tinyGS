@@ -9,6 +9,10 @@
 #include <Arduino.h>
 
 namespace GithubUpdate {
+  // The GitHub API serves the newest file at once (raw.githubusercontent.com may serve a copy up to 5 min old),
+  // but allows 60 requests per hour without a login; raw.githubusercontent.com is the fallback.
+  constexpr const char* API_URL  = "https://api.github.com/repos/elmasevmem/tinyGS/contents/lighttracker-plus/";
+  constexpr const char* API_REF  = "?ref=builds";
   constexpr const char* BASE_URL = "https://raw.githubusercontent.com/elmasevmem/tinyGS/builds/lighttracker-plus/";
 
   struct Build {

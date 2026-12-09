@@ -14,3 +14,6 @@ bool Storage::begin()
     Log::console(PSTR("Storage: could not mount the flash file system, history and statistics are kept in RAM only"));
   return ok;
 }
+
+size_t Storage::usedBytes()  { return begin() ? LittleFS.usedBytes() : 0; }
+size_t Storage::totalBytes() { return begin() ? LittleFS.totalBytes() : 0; }
