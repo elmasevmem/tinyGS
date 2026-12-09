@@ -349,7 +349,7 @@ void ConfigManager::handleDashboard()
   s += "<tr><td>Listening to </td><td>" + String(status.modeminfo.satellite) + "</td></tr>";
   if (status.modeminfo.tle[0] != 0) {
     s += "<tr><td>Lat / Lon </td><td>" + String(status.tle.dSatLAT)+"º / "+  String(status.tle.dSatLON)+ "º </td></tr>";
-    s += "<tr><td>Az  / El  </td><td>" + String(status.tle.dSatAZ)+"º / "+  String(status.tle.dSatEL)+ "º </td></tr>";
+    s += "<tr><td>Az / El / Range </td><td>" + String(status.tle.dSatAZ)+"º / "+  String(status.tle.dSatEL)+ "º / " + String(status.tle.dSatRange, 0) + " km</td></tr>";
       if (status.tle.freqComp) {
       s += "<tr><td>Doppler </td><td>" + String(status.tle.new_freqDoppler) + " Hz </td></tr>";
       } else {
@@ -359,7 +359,7 @@ void ConfigManager::handleDashboard()
   else 
   {
     s += "<tr><td>Lat / Lon </td><td> - / - </td></tr>";
-    s += "<tr><td>Az  / El  </td><td> - / - </td></tr>";
+    s += "<tr><td>Az / El / Range </td><td> - / - / - </td></tr>";
     s += "<tr><td>Doppler </td><td>  -  </td></tr>";
   }
   
@@ -591,7 +591,7 @@ void ConfigManager::handleRefreshWorldmap()
    data_string += String(status.modeminfo.satellite) + "," ;
    if (status.modeminfo.tle[0] != 0) {
    data_string += String(status.tle.dSatLAT)+"º / "+  String(status.tle.dSatLON)+ "º ," ;
-   data_string += String(status.tle.dSatAZ)+"º / "+  String(status.tle.dSatEL)+ "º ," ;
+   data_string += String(status.tle.dSatAZ)+"º / "+  String(status.tle.dSatEL)+ "º / " + String(status.tle.dSatRange, 0) + " km," ;
 
 
       if (status.tle.freqComp)  {
@@ -602,7 +602,7 @@ void ConfigManager::handleRefreshWorldmap()
    
   } else    {
    data_string += " - / - ," ;
-   data_string += " - / - ," ;
+   data_string += " - / - / - ," ;
    data_string += " - ," ;
    }
  

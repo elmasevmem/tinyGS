@@ -377,6 +377,15 @@ void Radio::tle(bool retune)
                  status.tle.dSatLON); // Get the rectangular coordinates
     MySAT.elaz(MyQTH, status.tle.dSatEL,
                status.tle.dSatAZ); // Get azimut and elevation for MyQTH
+    // distance to the station (slant range) and altitude, km; same vectors elaz() uses
+    {
+      double rx = MySAT.c_vecS[0] - MyQTH.c_vecO[0];
+      double ry = MySAT.c_vecS[1] - MyQTH.c_vecO[1];
+      double rz = MySAT.c_vecS[2] - MyQTH.c_vecO[2];
+      status.tle.dSatRange = sqrt(rx * rx + ry * ry + rz * rz);
+      status.tle.dSatALT = sqrt(MySAT.c_vecS[0] * MySAT.c_vecS[0] + MySAT.c_vecS[1] * MySAT.c_vecS[1] +
+                                MySAT.c_vecS[2] * MySAT.c_vecS[2]) - 6378.137;
+    }
 
     latlon2xy(ixSAT, iySAT, status.tle.dSatLAT, status.tle.dSatLON, MAP_MAXX,
               MAP_MAXY); // Get x/y for the pixel map
@@ -620,6 +629,11 @@ uint8_t Radio::listen()
   status.lastPacketInfo.rssi = newPacketInfo.rssi;
   status.lastPacketInfo.snr = newPacketInfo.snr;
   status.lastPacketInfo.frequencyerror = newPacketInfo.frequencyerror;
+
+  // where the satellite was (from its orbit data, recomputed every 1-4 s)
+  if (status.modeminfo.tle[0] != 0)
+    Log::consoleAsync(PSTR("[%s] Satellite: %.0f km away, elevation %.1f deg, azimuth %.1f deg, altitude %.0f km"),
+                      moduleNameString, status.tle.dSatRange, status.tle.dSatEL, status.tle.dSatAZ, status.tle.dSatALT);
 
   // print RSSI (Received Signal Strength Indicator) - use async to avoid blocking
   Log::consoleAsync(PSTR("[%s] RSSI:\t\t%f dBm\n[%s] SNR:\t\t%f dB\n[%s] Frequency error:\t%f Hz"),
