@@ -159,6 +159,27 @@ else if (board.RX_EN != UNUSED && board.TX_EN != UNUSED)
 
 }
 
+// Doppler retune threshold and recompute period: finer for FSK satellites when "Fine Doppler tracking" is on.
+// The server can still set larger defaults (freqTol, refresh); the smaller value is used.
+static bool fineDoppler()
+{
+  return Options::fineFskDoppler() && strcmp(status.modeminfo.modem_mode, "FSK") == 0;
+}
+
+float Radio::dopplerTolerance()
+{
+  float tol = status.tle.freqTol;
+  if (fineDoppler() && tol > 300) tol = 300;
+  return tol;
+}
+
+uint32_t Radio::tleRefreshMs()
+{
+  uint32_t ms = status.tle.refresh;
+  if (fineDoppler() && ms > 1000) ms = 1000;
+  return ms;
+}
+
 bool Radio::frequencyAllowed(float mhz, float* minMhz, float* maxMhz)
 {
   board_t board;
@@ -410,11 +431,11 @@ void Radio::tle(bool retune)
 
       if (status.tle.dSatEL > 0) // oe6isp
       {
-        if (abs(status.tle.new_freqDoppler - status.tle.freqDoppler) >
-            status.tle.freqTol) {
+        float tol = dopplerTolerance();
+        if (abs(status.tle.new_freqDoppler - status.tle.freqDoppler) > tol) {
           //  status.tle.freqDoppler = status.tle.new_freqDoppler;
           status.tle.freqDoppler =
-              status.tle.new_freqDoppler - status.tle.freqTol; // OE6ISP
+              status.tle.new_freqDoppler - tol; // OE6ISP
           if (retune)
             setFrequency();
         }

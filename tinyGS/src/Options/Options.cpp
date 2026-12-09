@@ -11,6 +11,7 @@ namespace {
   bool optCpu80 = false;
   bool optWifiMaxSave = false;
   bool optLongFskNoCrc = true;
+  bool optFineFskDoppler = true;
 }
 
 void Options::load()
@@ -23,15 +24,17 @@ void Options::load()
   optCpu80 = p.getBool("cpu80", false);
   optWifiMaxSave = p.getBool("wifimax", false);
   optLongFskNoCrc = p.getBool("fsknocrc", true);
+  optFineFskDoppler = p.getBool("finedop", true);
   p.end();
 }
 
-void Options::save(bool batteryProtect, bool cpu80, bool wifiMaxSave, bool longFskNoCrc)
+void Options::save(bool batteryProtect, bool cpu80, bool wifiMaxSave, bool longFskNoCrc, bool fineFskDoppler)
 {
   optBatteryProtect = batteryProtect;
   optCpu80 = cpu80;
   optWifiMaxSave = wifiMaxSave;
   optLongFskNoCrc = longFskNoCrc;
+  optFineFskDoppler = fineFskDoppler;
   loaded = true;
   Preferences p;
   if (p.begin("tgsopts", false)) {
@@ -39,11 +42,12 @@ void Options::save(bool batteryProtect, bool cpu80, bool wifiMaxSave, bool longF
     p.putBool("cpu80", cpu80);
     p.putBool("wifimax", wifiMaxSave);
     p.putBool("fsknocrc", longFskNoCrc);
+    p.putBool("finedop", fineFskDoppler);
     p.end();
   }
-  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s"),
+  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s, FSK Doppler %s"),
                batteryProtect ? "on" : "off", cpu80 ? 80 : 240, wifiMaxSave ? "max" : "default",
-               longFskNoCrc ? "sent without CRC error mark" : "CRC checked");
+               longFskNoCrc ? "sent without CRC error mark" : "CRC checked", fineFskDoppler ? "fine" : "default");
 }
 
 void Options::apply()
@@ -68,3 +72,4 @@ bool Options::batteryProtect() { if (!loaded) load(); return optBatteryProtect; 
 bool Options::cpu80()          { if (!loaded) load(); return optCpu80; }
 bool Options::wifiMaxSave()    { if (!loaded) load(); return optWifiMaxSave; }
 bool Options::longFskNoCrc()   { if (!loaded) load(); return optLongFskNoCrc; }
+bool Options::fineFskDoppler() { if (!loaded) load(); return optFineFskDoppler; }

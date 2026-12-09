@@ -340,7 +340,7 @@ void loop() {
   
   // Update TLE
   unsigned long currentTime = millis();
-  if (currentTime - lastTleRefresh >= status.tle.refresh) {
+  if (currentTime - lastTleRefresh >= radio.tleRefreshMs()) {
       lastTleRefresh = currentTime;
       radio.tle();
   }
