@@ -30,6 +30,7 @@
 #include "../BitCode/BitCode.h"
 #include "../Stats/Stats.h"
 #include "../Stats/PacketLog.h"
+#include "../Options/Options.h"
 
 #define CHECK_ERROR(errCode) { int16_t _e = (errCode); if (_e != RADIOLIB_ERR_NONE) { Log::console(PSTR("Radio failed, code %d (Radio.cpp:%d, %s %s @ %.4f MHz)\n Check that the configuration is valid for your board"), _e, __LINE__, status.modeminfo.satellite, status.modeminfo.modem_mode, status.modeminfo.frequency); status.radio_error=_e; return _e; } }
 
@@ -541,6 +542,7 @@ uint8_t Radio::listen()
 
   PacketInfo newPacketInfo;
   status.lastPacketInfo.crc_error = false;
+  bool crcFailNotReported = false;   // long FSK packet sent without the CRC error mark (Station options)
   // read received data
   respLen = radioHal->getPacketLength();
   // workaround for radiolib FSX fixed packet definition returning always a size of 255bytes
@@ -718,7 +720,13 @@ uint8_t Radio::listen()
              }
            }
         packet_logged=true;
-        if (fcs!=crcfield){
+        if (fcs!=crcfield && respLen >= 65 && Options::longFskNoCrc()){
+            // SX127x boards do not check FSK packets of 65 bytes or more and send them as received;
+            // do the same, but keep the real result for the packet log and the statistics
+            crcFailNotReported = true;
+            Log::consoleAsync(PSTR("CRC mismatch on a %u byte packet: sent without the CRC error mark (Station options)"), (unsigned)respLen);
+        }
+        else if (fcs!=crcfield){
             status.lastPacketInfo.crc_error = true;
             Log::consoleAsync(PSTR("Error_CRC"));
             const char cad[] = "Error_CRC";
@@ -753,7 +761,7 @@ uint8_t Radio::listen()
       if (filter_flag)
       {
         Log::consoleAsync(PSTR("Filter enabled, doesn't looks like the expected satellite packet"));
-        PacketLog::add(PacketLog::FILTERED | (status.lastPacketInfo.crc_error ? PacketLog::CRC_ERROR : 0),
+        PacketLog::add(PacketLog::FILTERED | ((status.lastPacketInfo.crc_error || crcFailNotReported) ? PacketLog::CRC_ERROR : 0),
                        respFrame_raw, respLenRaw, respFrame, respLen);
         delete[] respFrame;
         delete[] respFrame_raw;
@@ -763,9 +771,10 @@ uint8_t Radio::listen()
     }
 
 //    status.lastPacketInfo.crc_error = false;
+    bool crcBad = status.lastPacketInfo.crc_error || crcFailNotReported;   // the station's own result
     Stats::recordPacket(status.modeminfo.satellite, status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
-                        status.lastPacketInfo.frequencyerror, respLen, status.lastPacketInfo.crc_error);
-    PacketLog::add(status.lastPacketInfo.crc_error ? PacketLog::CRC_ERROR : 0, respFrame_raw, respLenRaw, respFrame, respLen);
+                        status.lastPacketInfo.frequencyerror, respLen, crcBad);
+    PacketLog::add(crcBad ? PacketLog::CRC_ERROR : 0, respFrame_raw, respLenRaw, respFrame, respLen);
     MQTT_Client::getInstance().queueRx(base64::encode(respFrame, respLen), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
   }
   else if (state == RADIOLIB_ERR_CRC_MISMATCH || status.lastPacketInfo.crc_error )

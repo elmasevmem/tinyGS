@@ -10,6 +10,7 @@ namespace {
   bool optBatteryProtect = true;
   bool optCpu80 = false;
   bool optWifiMaxSave = false;
+  bool optLongFskNoCrc = true;
 }
 
 void Options::load()
@@ -21,24 +22,28 @@ void Options::load()
   optBatteryProtect = p.getBool("batprot", true);
   optCpu80 = p.getBool("cpu80", false);
   optWifiMaxSave = p.getBool("wifimax", false);
+  optLongFskNoCrc = p.getBool("fsknocrc", true);
   p.end();
 }
 
-void Options::save(bool batteryProtect, bool cpu80, bool wifiMaxSave)
+void Options::save(bool batteryProtect, bool cpu80, bool wifiMaxSave, bool longFskNoCrc)
 {
   optBatteryProtect = batteryProtect;
   optCpu80 = cpu80;
   optWifiMaxSave = wifiMaxSave;
+  optLongFskNoCrc = longFskNoCrc;
   loaded = true;
   Preferences p;
   if (p.begin("tgsopts", false)) {
     p.putBool("batprot", batteryProtect);
     p.putBool("cpu80", cpu80);
     p.putBool("wifimax", wifiMaxSave);
+    p.putBool("fsknocrc", longFskNoCrc);
     p.end();
   }
-  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s"),
-               batteryProtect ? "on" : "off", cpu80 ? 80 : 240, wifiMaxSave ? "max" : "default");
+  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s"),
+               batteryProtect ? "on" : "off", cpu80 ? 80 : 240, wifiMaxSave ? "max" : "default",
+               longFskNoCrc ? "sent without CRC error mark" : "CRC checked");
 }
 
 void Options::apply()
@@ -62,3 +67,4 @@ void Options::apply()
 bool Options::batteryProtect() { if (!loaded) load(); return optBatteryProtect; }
 bool Options::cpu80()          { if (!loaded) load(); return optCpu80; }
 bool Options::wifiMaxSave()    { if (!loaded) load(); return optWifiMaxSave; }
+bool Options::longFskNoCrc()   { if (!loaded) load(); return optLongFskNoCrc; }

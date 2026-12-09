@@ -717,7 +717,7 @@ void ConfigManager::handleOptions()
   bool saved = false;
   if (server.method() == HTTP_POST && server.hasArg("save"))
   {
-    Options::save(server.hasArg("bp"), server.hasArg("cpu"), server.hasArg("wifi"));
+    Options::save(server.hasArg("bp"), server.hasArg("cpu"), server.hasArg("wifi"), server.hasArg("fskcrc"));
     if (WiFi.isConnected())
       Options::apply();
     saved = true;
@@ -748,6 +748,8 @@ void ConfigManager::handleOptions()
   s += F("</div>");
   s += String(F("<label><input type='checkbox' name='wifi' value='1'")) + (Options::wifiMaxSave() ? " checked" : "") + F("> Maximum WiFi power saving</label>");
   s += F("<div class='h'>WiFi stays connected but wakes up less often between router beacons. Commands and the web pages respond more slowly; with some routers the connection can become less stable. Default WiFi power saving is always on.</div>");
+  s += String(F("<label><input type='checkbox' name='fskcrc' value='1'")) + (Options::longFskNoCrc() ? " checked" : "") + F("> Long FSK packets without CRC error mark</label>");
+  s += F("<div class='h'>For FSK packets of 65 bytes or more (for example GeoScan image packets), a failed software CRC check is not reported: the packet is sent to TinyGS with its bytes, as SX127x boards do (they do not check these packets). The station still checks it: the packet log and statistics show the real result. Off: such packets are sent as \"Error_CRC\", the TinyGS default for SX126x boards.</div>");
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
   s += F("<div class='opt' style='font-size:0.85em;color:#555;margin-top:10px;'>Compare the battery history chart on the dashboard before and after a change to see how long the battery lasts.</div>");
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(DASHBOARD_URL) + "';\">Station dashboard</button><br /><br />";
