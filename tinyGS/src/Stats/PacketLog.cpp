@@ -15,6 +15,7 @@ namespace {
   uint32_t fileMax() { return Storage::totalBytes() >= 1536 * 1024 ? 512 * 1024 : 96 * 1024; }
   const uint16_t MAGIC     = 0x4B50;   // "PK": first record format
   const uint16_t MAGIC2    = 0x4B51;   // second format: Header followed by Position
+  const uint16_t MAGIC3    = 0x4B52;   // third format: Header, Position, Tuning
 
   struct __attribute__((packed)) Header {
     uint16_t magic;
@@ -38,18 +39,32 @@ namespace {
     float    range;      // km
   };
 
-  // reads a record header of either format; false at the end of the file or on a broken record
-  bool readHeader(File& f, Header& h, Position& p)
+  struct __attribute__((packed)) Tuning {     // MAGIC3 records
+    float    dopplerNow;   // Hz, computed from the orbit data at the last update (doppler is what the radio was tuned to)
+    float    dopplerRate;  // Hz/s
+    float    freqOffset;   // Hz, the station's fixed frequency offset sent by the server
+    uint8_t  hasDoppler;   // 0: no Doppler computation for this satellite
+  };
+
+  // reads a record header of any format; false at the end of the file or on a broken record
+  bool readHeader(File& f, Header& h, Position& p, Tuning& t)
   {
     if (f.read((uint8_t*)&h, sizeof(h)) != sizeof(h)) return false;
-    if (h.magic == MAGIC2) {
-      if (h.len < sizeof(h) + sizeof(p) || f.read((uint8_t*)&p, sizeof(p)) != sizeof(p)) return false;
-      return true;
-    }
     p.elevation = -999; p.azimuth = 0; p.range = 0;
-    return h.magic == MAGIC && h.len >= sizeof(h);
+    t = {};
+    t.freqOffset = NAN;
+    if (h.magic == MAGIC2 || h.magic == MAGIC3) {
+      if (h.len < sizeof(h) + sizeof(p) || f.read((uint8_t*)&p, sizeof(p)) != sizeof(p)) return false;
+    }
+    if (h.magic == MAGIC3) {
+      if (h.len < sizeof(h) + sizeof(p) + sizeof(t) || f.read((uint8_t*)&t, sizeof(t)) != sizeof(t)) return false;
+    }
+    return (h.magic == MAGIC || h.magic == MAGIC2 || h.magic == MAGIC3) && h.len >= sizeof(h);
   }
-  size_t headerSize(const Header& h) { return sizeof(Header) + (h.magic == MAGIC2 ? sizeof(Position) : 0); }
+  size_t headerSize(const Header& h)
+  {
+    return sizeof(Header) + (h.magic == MAGIC2 || h.magic == MAGIC3 ? sizeof(Position) : 0) + (h.magic == MAGIC3 ? sizeof(Tuning) : 0);
+  }
 
   bool     loaded = false;
   bool     fsReady = false;
@@ -63,7 +78,8 @@ namespace {
     if (!f) return;
     Header h;
     Position p;
-    while (readHeader(f, h, p)) {
+    Tuning tu;
+    while (readHeader(f, h, p, tu)) {
       nPackets++;
       nBytes += h.len;
       if (!f.seek(f.position() + h.len - headerSize(h))) break;
@@ -107,7 +123,8 @@ namespace {
     if (!f) return;
     Header h;
     Position pos;
-    while (readHeader(f, h, pos)) {
+    Tuning tu;
+    while (readHeader(f, h, pos, tu)) {
       time_t t = h.t;
       struct tm g;
       gmtime_r(&t, &g);
@@ -131,6 +148,15 @@ namespace {
       } else {
         c += ",,,";
       }
+      if (h.magic == MAGIC3) {
+        if (tu.hasDoppler)
+          snprintf(line, sizeof(line), ",%.0f,%.1f,%.0f", tu.dopplerNow, tu.dopplerRate, tu.freqOffset);
+        else
+          snprintf(line, sizeof(line), ",,,%.0f", tu.freqOffset);
+        c += line;
+      } else {
+        c += ",,,";
+      }
       c += "\r\n";
       if (c.length() > 1200) { send(c); c = ""; }
     }
@@ -148,8 +174,13 @@ void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint
   if (dataLen > 2048) dataLen = 2048;
 
   Header h = {};
-  h.magic = MAGIC2;
-  h.len = sizeof(h) + sizeof(Position) + rawLen + dataLen;
+  h.magic = MAGIC3;
+  h.len = sizeof(h) + sizeof(Position) + sizeof(Tuning) + rawLen + dataLen;
+  Tuning tu = {};
+  tu.hasDoppler = status.modeminfo.tle[0] != 0 && status.tle.freqComp;
+  tu.dopplerNow = status.tle.new_freqDoppler;
+  tu.dopplerRate = status.tle.dopplerRate;
+  tu.freqOffset = status.modeminfo.freqOffset;
   Position pos;
   if (status.modeminfo.tle[0] != 0) {
     pos.elevation = status.tle.dSatEL;
@@ -185,6 +216,7 @@ void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint
   if (!f) return;
   f.write((const uint8_t*)&h, sizeof(h));
   f.write((const uint8_t*)&pos, sizeof(pos));
+  f.write((const uint8_t*)&tu, sizeof(tu));
   if (rawLen) f.write(raw, rawLen);
   if (dataLen) f.write(data, dataLen);
   f.close();
@@ -199,7 +231,7 @@ uint32_t PacketLog::capacity() { if (!loaded) load(); return fsReady ? 2 * fileM
 void PacketLog::writeCsv(void (*send)(const String&))
 {
   if (!loaded) load();
-  String c = F("time_utc,satellite,mode,frequency_mhz,doppler_hz,rssi_dbm,snr_db,frequency_error_hz,crc_error,filtered,sent_to_tinygs,raw_bytes,data_bytes,raw_hex,data_hex,elevation_deg,azimuth_deg,distance_km\r\n");
+  String c = F("time_utc,satellite,mode,frequency_mhz,doppler_hz,rssi_dbm,snr_db,frequency_error_hz,crc_error,filtered,sent_to_tinygs,raw_bytes,data_bytes,raw_hex,data_hex,elevation_deg,azimuth_deg,distance_km,doppler_now_hz,doppler_rate_hz_s,freq_offset_hz\r\n");
   if (fsReady) {
     csvFile(FILES[cur ^ 1], c, send);   // older file first
     csvFile(FILES[cur], c, send);
