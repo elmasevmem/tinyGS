@@ -715,7 +715,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       return;
 
     // Horizon mask (Station options): while the satellite being listened to is in the open sky, finish its pass
-    // and do not switch to another satellite; once it leaves the open sky the next assignment is taken.
+    // instead of switching, unless it leaves the open sky within 2 minutes and the new satellite stays in it
+    // longer. Once it has left the open sky, the next assignment is taken as usual.
     const char* newSat = doc["sat"] | "";
     if (Options::get().horizonMask && status.radio_ready && strcmp(newSat, status.modeminfo.satellite) != 0 &&
         status.modeminfo.tle[0] != 0 && Options::inView(status.tle.dSatAZ, status.tle.dSatEL))
@@ -728,6 +729,14 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       if (b64 && strlen(b64) <= 84 &&
           mbedtls_base64_decode(newTle, sizeof(newTle), &outLen, (const unsigned char*)b64, strlen(b64)) == 0)
         newKnown = Radio::positionNow(newTle, naz, nel);
+      int curLeft = Radio::minutesInView(status.modeminfo.tle);
+      int newLeft = newKnown ? Radio::minutesInView(newTle) : 0;
+      if (newLeft > 0 && curLeft <= 2 && newLeft > curLeft)
+      {
+        Log::consoleAsync(PSTR("Switching from %s (el %.0f, %d min left in the open sky) to %s (el %.0f, %d min)"),
+                          status.modeminfo.satellite, status.tle.dSatEL, curLeft, newSat, nel, newLeft);
+      }
+      else
       {
         static char lastSkipped[25] = "";
         static uint32_t lastSkipLog = 0;
@@ -736,12 +745,11 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
           strncpy(lastSkipped, newSat, sizeof(lastSkipped) - 1);
           lastSkipLog = millis();
           if (newKnown)
-            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f) until it leaves the open sky; not switching to %s (az %.0f, el %.0f, %s)"),
-                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newSat, naz, nel,
-                              Options::inView(naz, nel) ? "in view" : "not in view");
+            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min left in the open sky); not switching to %s (az %.0f, el %.0f, %d min)"),
+                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat, naz, nel, newLeft);
           else
-            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f) until it leaves the open sky; not switching to %s (no orbit data)"),
-                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newSat);
+            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min left in the open sky); not switching to %s (no orbit data)"),
+                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, newSat);
         }
         return;
       }

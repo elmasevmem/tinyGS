@@ -766,7 +766,7 @@ void ConfigManager::handleOptions()
   {
     const Options::Values& o = Options::get();
     s += String(F("<label><input type='checkbox' name='mask' value='1'")) + (o.horizonMask ? " checked" : "") + F("> Horizon mask: finish passes in the open sky</label>");
-    s += F("<div class='h'>While the satellite being listened to is in your open sky, assignments from the server to other satellites are ignored, so its pass is not cut short. Once it leaves the open sky (sets, or moves behind the mask), the next assignment is taken as usual; the server sends one every minute.</div>");
+    s += F("<div class='h'>While the satellite being listened to is in your open sky, assignments from the server to other satellites are ignored, so its pass is not cut short; unless it leaves the open sky within 2 minutes and the new satellite stays in it longer (computed from both orbits). Once it leaves the open sky (sets, or moves behind the mask), the next assignment is taken as usual; the server sends one every minute.</div>");
     s += F("<div class='h'><style>.mi{width:4.5em !important;padding:3px;}</style>Open sky from azimuth <input class='mi' type='number' name='mfrom' min='0' max='359' value='");
     s += String(o.maskOpenFrom) + F("'>&deg; clockwise to <input class='mi' type='number' name='mto' min='0' max='359' value='");
     s += String(o.maskOpenTo) + F("'>&deg; (0 = north, 90 = east), from <input class='mi' type='number' name='melo' min='0' max='90' value='");

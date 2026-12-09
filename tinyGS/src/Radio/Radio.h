@@ -58,6 +58,9 @@ public:
   void startRx();
   // azimuth and elevation (degrees) of a satellite right now, from its tiny TLE (as in the "begine" command)
   static bool positionNow(const uint8_t* tle, double& az, double& el);
+  // how many of the next minutes (from now, 1-minute steps, at most maxMinutes) the satellite stays inside the
+  // horizon mask; 0 when it is not in view now or there is no orbit data
+  static int minutesInView(const uint8_t* tle, int maxMinutes = 15);
   float dopplerTolerance();      // Hz: retune when the Doppler shift has moved more than this
   uint32_t tleRefreshMs();       // how often loop() recomputes the satellite position and Doppler
   void tle(bool retune = true);   // retune=false: only compute the Doppler correction, the caller configures the radio

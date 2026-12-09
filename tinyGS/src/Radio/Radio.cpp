@@ -175,6 +175,29 @@ bool Radio::positionNow(const uint8_t* tle, double& az, double& el)
   return true;
 }
 
+int Radio::minutesInView(const uint8_t* tle, int maxMinutes)
+{
+  time_t now = time(NULL);
+  if (now < 1600000000 || tle[0] == 0)
+    return 0;
+  ConfigManager& cm = ConfigManager::getInstance();
+  P13Observer qth("tinyGS", cm.getLatitude(), cm.getLongitude(), status.tle.tgsALT);
+  P13Satellite_tGS sat(tle);
+  struct tm g;
+  gmtime_r(&now, &g);
+  P13DateTime dt(g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min, g.tm_sec);
+  int minutes = 0;
+  for (int k = 0; k <= maxMinutes; k++) {
+    double el, az;
+    sat.predict(dt);
+    sat.elaz(qth, el, az);
+    if (!Options::inView(az, el)) break;
+    minutes = k + 1;
+    dt.add(60.0 / 86400.0);
+  }
+  return minutes;
+}
+
 // Doppler retune threshold and recompute period: finer for FSK satellites when "Fine Doppler tracking" is on.
 // The server can still set larger defaults (freqTol, refresh); the smaller value is used.
 static bool fineDoppler()
