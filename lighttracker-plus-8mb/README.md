@@ -1,6 +1,6 @@
 # LightTracker Plus: 8 MB partition layout (test)
 
-Built from branch `lighttracker-8mb`, commit `b3f9fac`, env `ESP32-S3-USB-8MB`.
+Built from branch `lighttracker-8mb`, commit `4d31c37`, env `ESP32-S3-USB-8MB`.
 Not in the "Update from GitHub" list: a partition table can only be changed over USB.
 
 | Address | File |
