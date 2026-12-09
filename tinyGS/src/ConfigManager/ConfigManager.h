@@ -63,6 +63,8 @@ constexpr auto BATTERY_URL = "/bat";
 constexpr auto PERF_URL = "/perf";
 constexpr auto OPTIONS_URL = "/options";
 constexpr auto GITHUB_UPDATE_URL = "/ghupdate";
+constexpr auto PACKETS_CSV_URL = "/packets.csv";
+constexpr auto PACKETS_CLEAR_URL = "/packets-clear";
 
 const char TITLE_TEXT[] PROGMEM = "TinyGS Configuration";
 
@@ -310,6 +312,8 @@ private:
   void handlePerf();
   void handleOptions();
   void handleGithubUpdate();
+  void handlePacketsCsv();
+  void handlePacketsClear();
   bool checkAuth();
   void handleBoardTemplateRequest();
   void handleRestart();

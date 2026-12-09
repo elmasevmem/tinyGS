@@ -27,6 +27,7 @@
 #include "../Battery/Battery.h"
 #include "../Options/Options.h"
 #include "../Stats/Stats.h"
+#include "../Stats/PacketLog.h"
 #include "../OTA/GithubUpdate.h"
 #include <esp_timer.h>
 
@@ -142,6 +143,8 @@ ConfigManager::ConfigManager()
   server.on(PERF_URL, [this] { handlePerf(); });
   server.on(OPTIONS_URL, [this] { handleOptions(); });
   server.on(GITHUB_UPDATE_URL, [this] { handleGithubUpdate(); });
+  server.on(PACKETS_CSV_URL, [this] { handlePacketsCsv(); });
+  server.on(PACKETS_CLEAR_URL, HTTP_POST, [this] { handlePacketsClear(); });
   setupUpdateServer(
       [this](const char *updatePath) { httpUpdater.setup(&server, updatePath); },
       [this](const char *userName, char *password) { httpUpdater.updateCredentials(userName, password); });
@@ -836,6 +839,35 @@ void ConfigManager::handleGithubUpdate()
   s += FPSTR(IOTWEBCONF_HTML_END);
   s.replace("{v}", FPSTR(TITLE_TEXT));
   server.send(200, "text/html; charset=UTF-8", s);
+}
+
+// All archived packets as CSV (PacketLog), oldest first
+void ConfigManager::handlePacketsCsv()
+{
+  if (!checkAuth())
+    return;
+  char name[48];
+  time_t now = time(NULL);
+  struct tm lt;
+  localtime_r(&now, &lt);
+  snprintf(name, sizeof(name), "attachment; filename=\"tinygs-packets-%04d%02d%02d-%02d%02d.csv\"",
+           lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min);
+  server.sendHeader(F("Content-Disposition"), name);
+  server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, F("text/csv"), "");
+  perfServer = &server;
+  PacketLog::writeCsv(sendPerfChunk);
+  server.sendContent("");
+}
+
+void ConfigManager::handlePacketsClear()
+{
+  if (!checkAuth())
+    return;
+  PacketLog::clear();
+  server.sendHeader(F("Location"), DASHBOARD_URL);
+  server.send(303, F("text/plain"), "");
 }
 
 void ConfigManager::handleRestart()

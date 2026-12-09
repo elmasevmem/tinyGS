@@ -1,0 +1,184 @@
+#include "PacketLog.h"
+#include <LittleFS.h>
+#include "../Storage/Storage.h"
+#include "../Status.h"
+#include "../Logger/Logger.h"
+
+extern Status status;
+
+namespace {
+  // Two files used in turn: when the current one is full, the other one is emptied and becomes current,
+  // so the log always holds the newest 96-192 KB of packets.
+  const char*    FILES[2]  = { "/pk0.bin", "/pk1.bin" };
+  const char*    CUR_FILE  = "/pkcur";
+  const uint32_t FILE_MAX  = 96 * 1024;
+  const uint16_t MAGIC     = 0x4B50;   // "PK"
+
+  struct __attribute__((packed)) Header {
+    uint16_t magic;
+    uint16_t len;        // whole record, header included
+    uint32_t t;          // epoch seconds
+    uint32_t usec;       // microseconds within the second
+    float    freq;       // MHz (base frequency of the satellite)
+    float    doppler;    // Hz
+    float    rssi;
+    float    snr;
+    float    ferr;       // Hz
+    uint8_t  mode;       // 0 LoRa, 1 FSK
+    uint8_t  flags;
+    char     sat[25];
+    uint16_t rawLen;
+    uint16_t dataLen;    // 0xFFFF: same bytes as raw
+  };
+
+  bool     loaded = false;
+  bool     fsReady = false;
+  uint8_t  cur = 0;
+  uint32_t nPackets = 0;
+  uint32_t nBytes = 0;
+
+  void scan(const char* name)
+  {
+    File f = LittleFS.open(name, "r");
+    if (!f) return;
+    Header h;
+    while (f.read((uint8_t*)&h, sizeof(h)) == sizeof(h)) {
+      if (h.magic != MAGIC || h.len < sizeof(h)) break;
+      nPackets++;
+      nBytes += h.len;
+      if (!f.seek(f.position() + h.len - sizeof(h))) break;
+    }
+    f.close();
+  }
+
+  void load()
+  {
+    loaded = true;
+    fsReady = Storage::begin();
+    if (!fsReady) return;
+    File f = LittleFS.open(CUR_FILE, "r");
+    if (f) { int c = f.read(); cur = (c == 1) ? 1 : 0; f.close(); }
+    scan(FILES[0]);
+    scan(FILES[1]);
+  }
+
+  void setCurrent(uint8_t c)
+  {
+    cur = c;
+    File f = LittleFS.open(CUR_FILE, "w");
+    if (f) { f.write(c); f.close(); }
+  }
+
+  void hex(String& out, File& f, size_t n)
+  {
+    static const char* d = "0123456789ABCDEF";
+    char buf[64];
+    while (n) {
+      size_t k = n > 32 ? 32 : n;
+      f.read((uint8_t*)buf, k);
+      for (size_t i = 0; i < k; i++) { out += d[(uint8_t)buf[i] >> 4]; out += d[buf[i] & 0x0F]; }
+      n -= k;
+    }
+  }
+
+  void csvFile(const char* name, String& c, void (*send)(const String&))
+  {
+    File f = LittleFS.open(name, "r");
+    if (!f) return;
+    Header h;
+    while (f.read((uint8_t*)&h, sizeof(h)) == sizeof(h)) {
+      if (h.magic != MAGIC || h.len < sizeof(h)) break;
+      time_t t = h.t;
+      struct tm g;
+      gmtime_r(&t, &g);
+      char line[200];
+      char sat[26];
+      memcpy(sat, h.sat, 25); sat[25] = '\0';
+      for (char* p = sat; *p; p++) if (*p == ',' || *p == '"' || *p == '\n' || *p == '\r') *p = ' ';
+      snprintf(line, sizeof(line), "%04d-%02d-%02dT%02d:%02d:%02d.%03uZ,%s,%s,%.4f,%.0f,%.1f,%.2f,%.0f,%u,%u,%u,%u,%u,",
+               g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min, g.tm_sec, (unsigned)(h.usec / 1000),
+               sat, h.mode ? "FSK" : "LoRa", h.freq, h.doppler, h.rssi, h.snr, h.ferr,
+               (h.flags & PacketLog::CRC_ERROR) ? 1 : 0, (h.flags & PacketLog::FILTERED) ? 1 : 0,
+               (h.flags & (PacketLog::NOT_SENT | PacketLog::FILTERED)) ? 0 : 1,
+               h.rawLen, h.dataLen == 0xFFFF ? h.rawLen : h.dataLen);
+      c += line;
+      hex(c, f, h.rawLen);
+      c += ',';
+      if (h.dataLen != 0xFFFF) hex(c, f, h.dataLen);
+      c += "\r\n";
+      if (c.length() > 1200) { send(c); c = ""; }
+    }
+    f.close();
+  }
+}
+
+void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint8_t* data, size_t dataLen)
+{
+  if (!loaded) load();
+  if (!fsReady) return;
+  if (rawLen > 2048) rawLen = 2048;
+  bool same = data == nullptr || (dataLen == rawLen && memcmp(raw, data, rawLen) == 0);
+  if (same) dataLen = 0;
+  if (dataLen > 2048) dataLen = 2048;
+
+  Header h = {};
+  h.magic = MAGIC;
+  h.len = sizeof(h) + rawLen + dataLen;
+  h.t = status.lastPacketInfo.unix_time;
+  h.usec = (uint32_t)(status.lastPacketInfo.usec_time % 1000000LL);
+  h.freq = status.modeminfo.frequency;
+  h.doppler = status.lastPacketInfo.freqDoppler;
+  h.rssi = status.lastPacketInfo.rssi;
+  h.snr = status.lastPacketInfo.snr;
+  h.ferr = status.lastPacketInfo.frequencyerror;
+  h.mode = strcmp(status.modeminfo.modem_mode, "LoRa") == 0 ? 0 : 1;
+  h.flags = flags;
+  strncpy(h.sat, status.modeminfo.satellite, sizeof(h.sat));
+  h.rawLen = rawLen;
+  h.dataLen = same ? 0xFFFF : dataLen;
+
+  File f = LittleFS.open(FILES[cur], "a");
+  if (f && f.size() + h.len > FILE_MAX) {
+    f.close();
+    uint8_t next = cur ^ 1;
+    // the older file is dropped: the counters now cover only the file that just filled up
+    nPackets = 0; nBytes = 0;
+    scan(FILES[cur]);
+    LittleFS.remove(FILES[next]);
+    setCurrent(next);
+    f = LittleFS.open(FILES[cur], "a");
+  }
+  if (!f) return;
+  f.write((const uint8_t*)&h, sizeof(h));
+  if (rawLen) f.write(raw, rawLen);
+  if (dataLen) f.write(data, dataLen);
+  f.close();
+  nPackets++;
+  nBytes += h.len;
+}
+
+uint32_t PacketLog::count() { if (!loaded) load(); return nPackets; }
+uint32_t PacketLog::bytes() { if (!loaded) load(); return nBytes; }
+
+void PacketLog::writeCsv(void (*send)(const String&))
+{
+  if (!loaded) load();
+  String c = F("time_utc,satellite,mode,frequency_mhz,doppler_hz,rssi_dbm,snr_db,frequency_error_hz,crc_error,filtered,sent_to_tinygs,raw_bytes,data_bytes,raw_hex,data_hex\r\n");
+  if (fsReady) {
+    csvFile(FILES[cur ^ 1], c, send);   // older file first
+    csvFile(FILES[cur], c, send);
+  }
+  send(c);
+}
+
+void PacketLog::clear()
+{
+  if (!loaded) load();
+  if (!fsReady) return;
+  LittleFS.remove(FILES[0]);
+  LittleFS.remove(FILES[1]);
+  setCurrent(0);
+  nPackets = 0;
+  nBytes = 0;
+  Log::console(PSTR("Packet log cleared"));
+}

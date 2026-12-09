@@ -5,6 +5,7 @@
 #include "../Status.h"
 #include "../Radio/Radio.h"
 #include "../ConfigManager/ConfigManager.h"
+#include "PacketLog.h"
 
 extern Status status;
 
@@ -189,7 +190,8 @@ void Stats::writeJson(void (*send)(const String&))
     if (i) c += ",";
     c += "[" + String(days[i].ymd) + "," + String(days[i].ok) + "," + String(days[i].bad) + "]";
   }
-  c += "],\"sat\":" + jsonStr(status.modeminfo.satellite) + ",\"passes\":[";
+  c += "],\"log\":[" + String(PacketLog::count()) + "," + String(PacketLog::bytes()) + "]";
+  c += ",\"sat\":" + jsonStr(status.modeminfo.satellite) + ",\"passes\":[";
   send(c); c = "";
 
   // next passes of the current satellite over the next 24 h, 60 s steps
