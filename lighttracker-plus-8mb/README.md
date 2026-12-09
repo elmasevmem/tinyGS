@@ -1,6 +1,6 @@
 # LightTracker Plus: 8 MB partition layout
 
-Built from `main`, commit `65bc75d`, env `ESP32-S3-USB-8MB`. The firmware is the same as in `../lighttracker-plus/`; only the partition table differs.
+Built from `main`, commit `ba9b0eb`, env `ESP32-S3-USB-8MB`. The firmware is the same as in `../lighttracker-plus/`; only the partition table differs.
 A partition table can only be changed over USB. Once the board has the 8 MB layout, later updates from the "Update from GitHub" page keep it.
 
 | Address | File |
