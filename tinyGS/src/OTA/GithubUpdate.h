@@ -11,9 +11,13 @@
 namespace GithubUpdate {
   // The GitHub API serves the newest file at once (raw.githubusercontent.com may serve a copy up to 5 min old),
   // but allows 60 requests per hour without a login; raw.githubusercontent.com is the fallback.
-  constexpr const char* API_URL  = "https://api.github.com/repos/elmasevmem/tinyGS/contents/lighttracker-plus/";
+  // Each board's builds are in their own folder of the builds branch (platformio.ini sets GITHUB_BUILD_DIR).
+#ifndef GITHUB_BUILD_DIR
+#define GITHUB_BUILD_DIR "lighttracker-plus"
+#endif
+  constexpr const char* API_URL  = "https://api.github.com/repos/elmasevmem/tinyGS/contents/" GITHUB_BUILD_DIR "/";
   constexpr const char* API_REF  = "?ref=builds";
-  constexpr const char* BASE_URL = "https://raw.githubusercontent.com/elmasevmem/tinyGS/builds/lighttracker-plus/";
+  constexpr const char* BASE_URL = "https://raw.githubusercontent.com/elmasevmem/tinyGS/builds/" GITHUB_BUILD_DIR "/";
 
   struct Build {
     String name;      // e.g. "main"

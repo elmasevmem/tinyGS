@@ -49,6 +49,12 @@ void OTA::update()
     return;
   }
 #endif
+#ifdef FORK_NO_SERVER_OTA
+  // Builds of this fork for boards the official firmware supports (e.g. Heltec Wireless Stick V3): an update
+  // from the TinyGS server would replace this firmware and its features. Use "Update from GitHub" instead.
+  Log::debug(PSTR("OTA from TinyGS server disabled in this build"));
+  return;
+#endif
 #ifdef SECURE_OTA
   WiFiClientSecure client;
 //  if (usingNewCert)

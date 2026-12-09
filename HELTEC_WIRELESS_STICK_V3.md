@@ -1,0 +1,90 @@
+# Heltec Wireless Stick V3: kurulum ve LightTracker'dan taşınan ayarlar
+
+Bu dal (`heltec-stick-v3`), LightTracker Plus için yapılan bütün değişiklikleri içerir ve Heltec Wireless Stick V3 için
+ayrı bir derleme ortamı (`heltec-stick-v3`) ekler. Kart gelip denenene kadar test dalıdır; sorunsuz çalışınca `main`'e
+alınacak.
+
+## Kart
+
+| | |
+|---|---|
+| İşlemci | ESP32-S3FN8, 8 MB flash |
+| Radyo | SX1262 (150–960 MHz; anten eşleşmesi kartın 433 ya da 868/915 sürümüne göre) |
+| USB | CP2102 seri çip (sürücü gerekebilir) |
+| Ekran | 0.49" OLED, 64×32 |
+| Anten | IPEX (u.FL) soketi |
+| tinyGS kart şablonu | **150–960Mhz - HELTEC LORA32 V3 SX1262** (pinler Heltec LoRa32 V3 ile aynı) |
+
+Pinler: LoRa NSS 8, SCK 9, MOSI 10, MISO 11, RST 12, BUSY 13, DIO1 14; OLED SDA 17, SCL 18, RST 21; OLED güç (Vext) 36;
+LED 35; düğme 0. tinyGS'in Heltec V3 şablonu bunları zaten kullanıyor ve Vext'i açıyor.
+
+## İlk kurulum (bir kez USB ile)
+
+Dosyalar `builds` dalında `heltec-stick-v3/` klasöründe. Yeni kartta flash'ı silip `factory.bin`'i 0x0'a yaz:
+
+```bash
+esptool.py --chip esp32s3 --port /dev/ttyUSB0 erase_flash
+```
+
+```bash
+esptool.py --chip esp32s3 --port /dev/ttyUSB0 --baud 921600 write_flash 0x0 factory.bin
+```
+
+(Windows'ta port `COM5` gibi olur.) Sonra:
+
+1. Kart "My TinyGS" adında bir WiFi erişim noktası açar; bağlanıp yapılandırma sayfasına gir.
+2. İstasyon adı ve şifre, WiFi, MQTT kullanıcı/şifre (tinyGS Telegram botundan), enlem/boylam/yükseklik gir.
+3. Kart olarak **150–960Mhz - HELTEC LORA32 V3 SX1262** seç.
+4. Kaydet, kart yeniden başlar ve sunucuya bağlanır.
+
+Bundan sonraki güncellemeler web arayüzünden: **Update from GitHub** (bu kartın kendi klasöründen indirir).
+
+## LightTracker'dan geçerken dikkat
+
+- **Aynı istasyon adını kullanacaksan** LightTracker'ı önce kapat; aynı MQTT kullanıcısıyla iki kart aynı anda bağlanamaz.
+- **Frekans kayması (−620 Hz):** Açılışta görünen `Set Frequency OffSet to -620.000 Hz`, sunucudaki istasyon ayarından
+  geliyor ve LightTracker'daki E22 modülünün kristaline özgü. Heltec'in kristali farklı: tinyGS'teki istasyon ayarında
+  bunu **0** yap. Doğru değeri birkaç gün paket topladıktan sonra paket CSV'sinden hesaplarız.
+- **Station options** NVS'te tutuluyor, yeni karta taşınmaz; aşağıdaki değerleri yeniden gir.
+- **Anten:** Kartta IPEX (u.FL) soket var; mevcut anteni kullanmak için IPEX–SMA ara kablo gerekir.
+
+## Station options (LightTracker'daki değerler)
+
+| Ayar | Değer | Not |
+|---|---|---|
+| Low battery protection | açık | Heltec'te pil ölçümü eklenene kadar etkisiz (aşağıya bak) |
+| CPU 80 MHz | açık | |
+| WiFi power saving max | açık | |
+| Long FSK packets without CRC error mark | açık | SX1262 de 65 bayt üstü paketlerde CRC kontrol ediyor; bu ayar burada da geçerli |
+| Fine Doppler tracking for FSK | açık | |
+| Horizon mask | açık | |
+| Open sky from / to | **225° → 100°** (saat yönünde, kuzeyden geçerek) | Pencere kuzeye bakıyor, batı açık, güney bina |
+| Min. elevation in the open sky | **5°** | |
+| Min. elevation elsewhere | **30°** | |
+
+Anten yeri değişirse maskeyi de yeniden düşünmek gerekir.
+
+## Hangi özellik Heltec'te çalışır
+
+| Özellik | Heltec Wireless Stick V3 |
+|---|---|
+| Ufuk maskesi (geçişin tamamı, reddedilenleri geri alma, 8 kayıt) | Evet |
+| Hassas FSK Doppler takibi, uydu değişiminde Doppler sıfırlama | Evet |
+| Uzun FSK paketlerinde CRC işareti yok; eksik CRC ayarında kontrolü atlama | Evet |
+| Paket arşivi (CSV), konsol logu (flash'ta), istasyon performansı, gürültü geçmişi, geçişler | Evet (8 MB düzen: 1.9 MB veri alanı) |
+| Uydu uzaklığı, yörüngeden Doppler ve CSV sütunları | Evet |
+| Update from GitHub | Evet, kendi klasörü `heltec-stick-v3/` |
+| TinyGS sunucusundan otomatik güncelleme | **Kapalı** (resmi firmware bu özellikleri silerdi) |
+| 410–493 MHz sınırı | **Yok**: SX1262 400–410 MHz'i de ayarlayabiliyor; o uydular da gelir (433 sürümünün anten eşleşmesine bağlı olarak) |
+| Radyo beslemesi GPIO21 | Yok (LightTracker'a özgü; Heltec'te GPIO21 OLED reset) |
+| Pil gerilimi, pil geçmişi, düşük pil koruması | **Henüz yok**: Heltec'te pil GPIO1'deki bölücüden, GPIO37 ile açılarak okunuyor; bölme oranı ve GPIO37'nin seviyesi kartın revizyonuna göre değişiyor. Kart gelince multimetreyle ölçüp eklenecek |
+| OLED | Çalışır ama tinyGS 128×64 için çiziyor; 64×32 ekranda kırpılmış görünür. Kartı görünce uyarlanacak |
+
+## Derleme
+
+```bash
+pio run -e heltec-stick-v3
+```
+
+`platformio.ini`'deki `heltec-stick-v3` ortamı: UART üzerinden seri port (USB CDC yok), 8 MB bölüm tablosu,
+`GITHUB_BUILD_DIR="heltec-stick-v3"`, `FORK_NO_SERVER_OTA`.
