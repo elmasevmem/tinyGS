@@ -3,12 +3,12 @@
   {
    "name": "main",
    "title": "LightTracker Plus (recommended)",
-   "commit": "1824ad8",
+   "commit": "bb14b01",
    "date": "2026-12-09",
    "notes": "Board support, 410-493 MHz limit on every tune command, one radio configuration per satellite assignment, OLED auto-off, battery voltage and history, low battery protection, station options, station performance, packet log with CSV download, update from GitHub.",
    "file": "tinygs-lighttracker-plus-firmware.bin",
    "size": 1684640,
-   "sha256": "7dc37feb6edf19b1d6b4e4e805cbabd233bdc6152106f6cf42be765a2f775cba"
+   "sha256": "fd490268f1aa38aae75be0463023d0e32e3bbaadca36dbafdddcb94bab4318c7"
   }
  ]
 }
