@@ -26,6 +26,8 @@
 #include "../Radio/Radio.h"
 #include "../OTA/OTA.h"
 #include "../Logger/Logger.h"
+#include "../Stats/Stats.h"
+#include "../Battery/Battery.h"
 #include <esp_ota_ops.h>
 
 
@@ -575,7 +577,11 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
   }
 
   if (!strcmp(command, commandReset))
+  {
+    Stats::flush();
+    Battery::flush();
     ESP.restart();
+  }
 
   if (!strcmp(command, commandUpdate))
   {

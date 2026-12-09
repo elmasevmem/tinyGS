@@ -25,13 +25,18 @@ namespace {
   uint32_t lastSample = 0;
   uint32_t lastPointT = 0;
   uint8_t  noiseUnsaved = 0;
+  bool     noiseNeedRewrite = false;
 
   // ---- packets: last 50, packets per local day for the last 14 days ----
   const size_t PKT_LEN = 50;
   const size_t DAY_LEN = 14;
   const char*  STATS_FILE = "/stats.bin";
-  const uint32_t MAGIC_NOISE = 0x4E5A4931;   // "NZI1"
+  const uint32_t MAGIC_NOISE_OLD = 0x4E5A4931;   // "NZI1": whole history rewritten at every save
+  const uint32_t MAGIC_NOISE = 0x4E5A4932;       // "NZI2": records appended (Storage::RecordLog)
   const uint32_t MAGIC_STATS = 0x53544131;   // "STA1"
+  const uint32_t STATS_SAVE_MS = 10 * 60 * 1000;   // the packet statistics are written at most every 10 min
+  bool     statsDirty = false;
+  uint32_t lastStatsSave = 0;
 
   struct __attribute__((packed)) Packet { uint32_t t; char sat[25]; int16_t rssi10; int16_t snr10; int32_t ferr; uint16_t len; uint8_t crcErr; };
   struct __attribute__((packed)) Day { uint32_t ymd; uint16_t ok; uint16_t bad; };
@@ -42,6 +47,9 @@ namespace {
 
   bool loaded = false;
   bool fsReady = false;
+  Storage::RecordLog noiseLog(NOISE_FILE, MAGIC_NOISE, sizeof(NoisePoint), NOISE_LEN);
+  const void* noiseAll(size_t i) { return &noise[(noiseHead + i) % NOISE_LEN]; }
+  const void* noiseNew(size_t i) { return &noise[(noiseHead + noiseCount - noiseUnsaved + i) % NOISE_LEN]; }
 
   bool clockOk(time_t t) { return t > 1600000000; }
 
@@ -50,17 +58,21 @@ namespace {
     loaded = true;
     fsReady = Storage::begin();
     if (!fsReady) return;
-    File f = LittleFS.open(NOISE_FILE, "r");
-    if (f) {
+    bool otherFormat = false;
+    noiseCount = noiseLog.load(noise, otherFormat);
+    noiseHead = 0;
+    if (otherFormat) {
+      // convert the "NZI1" file (count + all points) once
+      File f = LittleFS.open(NOISE_FILE, "r");
       uint32_t m = 0; uint16_t n = 0;
-      if (f.read((uint8_t*)&m, 4) == 4 && m == MAGIC_NOISE && f.read((uint8_t*)&n, 2) == 2 && n <= NOISE_LEN &&
-          f.read((uint8_t*)noise, n * sizeof(NoisePoint)) == n * sizeof(NoisePoint)) {
-        noiseHead = 0; noiseCount = n;
-        if (n) lastPointT = noise[n - 1].t;
-      }
-      f.close();
+      if (f && f.read((uint8_t*)&m, 4) == 4 && m == MAGIC_NOISE_OLD && f.read((uint8_t*)&n, 2) == 2 && n <= NOISE_LEN &&
+          f.read((uint8_t*)noise, n * sizeof(NoisePoint)) == n * sizeof(NoisePoint))
+        noiseCount = n;
+      if (f) f.close();
+      noiseLog.rewrite(noiseCount, noiseAll);
     }
-    f = LittleFS.open(STATS_FILE, "r");
+    if (noiseCount) lastPointT = noise[noiseCount - 1].t;
+    File f = LittleFS.open(STATS_FILE, "r");
     if (f) {
       uint32_t m = 0; uint16_t np = 0, nd = 0;
       if (f.read((uint8_t*)&m, 4) == 4 && m == MAGIC_STATS &&
@@ -74,19 +86,20 @@ namespace {
 
   void saveNoise()
   {
+    if (fsReady) {
+      if (noiseNeedRewrite || noiseUnsaved > noiseCount)
+        noiseLog.rewrite(noiseCount, noiseAll);
+      else if (noiseUnsaved)
+        noiseLog.append(noiseUnsaved, noiseNew, noiseCount, noiseAll);
+    }
     noiseUnsaved = 0;
-    if (!fsReady) return;
-    File f = LittleFS.open(NOISE_FILE, "w");
-    if (!f) return;
-    uint32_t m = MAGIC_NOISE; uint16_t n = noiseCount;
-    f.write((const uint8_t*)&m, 4); f.write((const uint8_t*)&n, 2);
-    for (size_t i = 0; i < noiseCount; i++)
-      f.write((const uint8_t*)&noise[(noiseHead + i) % NOISE_LEN], sizeof(NoisePoint));
-    f.close();
+    noiseNeedRewrite = false;
   }
 
   void saveStats()
   {
+    statsDirty = false;
+    lastStatsSave = millis();
     if (!fsReady) return;
     File f = LittleFS.open(STATS_FILE, "w");
     if (!f) return;
@@ -110,9 +123,18 @@ namespace {
   }
 }
 
+void Stats::flush()
+{
+  if (!loaded) return;
+  if (statsDirty) saveStats();
+  if (noiseUnsaved || noiseNeedRewrite) saveNoise();
+}
+
 void Stats::update()
 {
   if (!loaded) load();
+  if (statsDirty && millis() - lastStatsSave >= STATS_SAVE_MS)
+    saveStats();
   if (!status.radio_ready) return;
   if (lastSample != 0 && millis() - lastSample < NOISE_SAMPLE_MS) return;
   lastSample = millis();
@@ -127,6 +149,8 @@ void Stats::update()
   if (!clockOk(now)) return;
   if (lastPointT != 0 && (uint32_t)now < lastPointT) {   // clock went backwards
     noiseHead = noiseCount = 0;
+    noiseUnsaved = 0;
+    noiseNeedRewrite = true;
     lastPointT = 0;
   }
   if (lastPointT != 0 && (uint32_t)now - lastPointT < NOISE_INTERVAL_S) return;
@@ -165,7 +189,9 @@ void Stats::recordPacket(const char* satellite, float rssi, float snr, float fre
     days[dayCount++] = { ymd, 0, 0 };
   }
   if (crcError) days[dayCount - 1].bad++; else days[dayCount - 1].ok++;
-  saveStats();
+  statsDirty = true;
+  if (millis() - lastStatsSave >= STATS_SAVE_MS)
+    saveStats();
 }
 
 void Stats::writeJson(void (*send)(const String&))

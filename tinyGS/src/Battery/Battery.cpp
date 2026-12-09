@@ -7,6 +7,7 @@
 #include <LittleFS.h>
 #include "../Storage/Storage.h"
 #include "../Options/Options.h"
+#include "../Stats/Stats.h"
 #include <WiFi.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
@@ -46,16 +47,22 @@ namespace {
   const size_t   HIST_LEN        = 2016;         // 7 days (12 KB in RAM and in flash)
   const uint8_t  HIST_SAVE_EVERY = 6;            // write to flash every 30 min ...
   const uint16_t HIST_SAVE_LOW_MV = 3400;        // ... or at every point when the battery is low
-  const uint32_t HIST_MAGIC      = 0x42484931;   // "BHI1"
+  const uint32_t HIST_MAGIC_OLD  = 0x42484931;   // "BHI1": whole history rewritten at every save
+  const uint32_t HIST_MAGIC      = 0x42484932;   // "BHI2": records appended (Storage::RecordLog)
   const char*    HIST_FILE       = "/bathist.bin";
 
   struct __attribute__((packed)) HistPoint { uint32_t t; uint16_t mv; };
   HistPoint hist[HIST_LEN];
   size_t   histHead = 0;     // index of the oldest point
   size_t   histCount = 0;
-  uint8_t  unsaved = 0;
+  uint8_t  unsaved = 0;      // newest points not in the file yet
+  bool     needRewrite = false;
   bool     fsReady = false;
   bool     histLoaded = false;
+  Storage::RecordLog histLog(HIST_FILE, HIST_MAGIC, sizeof(HistPoint), HIST_LEN);
+
+  const void* histAll(size_t i) { return &hist[(histHead + i) % HIST_LEN]; }
+  const void* histNew(size_t i) { return &hist[(histHead + histCount - unsaved + i) % HIST_LEN]; }
 
   void histLoad()
   {
@@ -63,31 +70,31 @@ namespace {
     fsReady = Storage::begin();
     if (!fsReady)
       return;
-    File f = LittleFS.open(HIST_FILE, "r");
-    if (!f) return;
-    uint32_t magic = 0; uint16_t n = 0;
-    if (f.read((uint8_t*)&magic, 4) == 4 && magic == HIST_MAGIC && f.read((uint8_t*)&n, 2) == 2 && n <= HIST_LEN) {
-      if (f.read((uint8_t*)hist, n * sizeof(HistPoint)) == n * sizeof(HistPoint)) {
-        histHead = 0;
+    bool otherFormat = false;
+    histCount = histLog.load(hist, otherFormat);
+    histHead = 0;
+    if (otherFormat) {
+      // convert the "BHI1" file (count + all points) once
+      File f = LittleFS.open(HIST_FILE, "r");
+      uint32_t magic = 0; uint16_t n = 0;
+      if (f && f.read((uint8_t*)&magic, 4) == 4 && magic == HIST_MAGIC_OLD && f.read((uint8_t*)&n, 2) == 2 && n <= HIST_LEN &&
+          f.read((uint8_t*)hist, n * sizeof(HistPoint)) == n * sizeof(HistPoint))
         histCount = n;
-      }
+      if (f) f.close();
+      histLog.rewrite(histCount, histAll);
     }
-    f.close();
     Log::console(PSTR("Battery history: %u points loaded"), (unsigned)histCount);
   }
 
   void histSave()
   {
+    if (!fsReady) { unsaved = 0; return; }
+    if (needRewrite || unsaved > histCount)
+      histLog.rewrite(histCount, histAll);
+    else if (unsaved)
+      histLog.append(unsaved, histNew, histCount, histAll);
     unsaved = 0;
-    if (!fsReady) return;
-    File f = LittleFS.open(HIST_FILE, "w");
-    if (!f) return;
-    uint32_t magic = HIST_MAGIC; uint16_t n = histCount;
-    f.write((const uint8_t*)&magic, 4);
-    f.write((const uint8_t*)&n, 2);
-    for (size_t i = 0; i < histCount; i++)       // write in chronological order
-      f.write((const uint8_t*)&hist[(histHead + i) % HIST_LEN], sizeof(HistPoint));
-    f.close();
+    needRewrite = false;
   }
 
   void histRecord(float v)
@@ -98,6 +105,8 @@ namespace {
       uint32_t last = hist[(histHead + histCount - 1) % HIST_LEN].t;
       if ((uint32_t)now < last) {                // clock went backwards: drop the history
         histHead = histCount = 0;
+        unsaved = 0;
+        needRewrite = true;
       } else if ((uint32_t)now - last < HIST_INTERVAL_S) {
         return;
       }
@@ -177,6 +186,7 @@ void Battery::update()
   if (belowCutoff >= 2 && Options::batteryProtect() && ConfigManager::getInstance().getBatteryProtect()) {
     Log::console(PSTR("Battery %.2f V: below %.2f V, turning off radio, display and WiFi and sleeping. Charge the battery; the station resumes from %.2f V."), v, LOW_CUTOFF_V, LOW_RESUME_V);
     histSave();
+    Stats::flush();
     delay(500);   // let the log reach the console
     if (Radio::getInstance().isReady())
       Radio::getInstance().moduleSleep();
@@ -186,6 +196,12 @@ void Battery::update()
     digitalWrite(LT_PLUS_RADIO_VCC, LOW);
     protectDeepSleep();
   }
+}
+
+void Battery::flush()
+{
+  if (histLoaded && (unsaved || needRewrite))
+    histSave();
 }
 
 float Battery::voltage()

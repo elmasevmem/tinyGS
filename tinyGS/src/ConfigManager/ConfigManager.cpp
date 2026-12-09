@@ -899,6 +899,8 @@ void ConfigManager::handleRestart()
   s.replace("{v}", FPSTR(TITLE_TEXT));
 
   server.send(200, "text/html; charset=UTF-8", s);
+  Stats::flush();
+  Battery::flush();
   delay(100);
   ESP.restart();
 }
