@@ -19,6 +19,10 @@ esptool --chip esp32s3 --port COMx write-flash 0x10000 tinygs-lighttracker-plus-
 
 Checksums are in `lighttracker-plus/SHA256SUMS`.
 
+## 8 MB partition layout (test)
+
+`lighttracker-plus-8mb/` holds a build with the 8 MB partition table (branch `lighttracker-8mb`, commit `9900f50`). It needs one USB flash; see the README in that folder.
+
 ## Update from GitHub
 
 The station's "Update from GitHub" page reads `lighttracker-plus/manifest.json` and installs the build you choose. After adding or replacing a build, list it in `lighttracker-plus/builds.json` and run `python3 tools/make_manifest.py` to update the sizes and checksums in `manifest.json`.
