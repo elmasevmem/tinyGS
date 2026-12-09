@@ -442,19 +442,23 @@ void Radio::tle(bool retune)
     // MySAT.doppler(dfreqRX, P13_FRX), MySAT.doppler(dfreqTX, P13_FTX));
     // Log::debug(PSTR( "RX: %.5f MHz"), MySAT.doppler(dfreqRX, P13_FRX));
 
-    if (status.tle.freqComp) {
-
-      float previousDoppler = status.tle.new_freqDoppler;
-      status.tle.new_freqDoppler =
-          (MySAT.doppler(dfreqRX, P13_FRX) - dfreqRX) * 1000000;
-      // rate of change, for the packet log
+    // Doppler from the orbit data, computed also when the server sends it without compensation ("tlx"), so the
+    // packet log can show it next to the measured frequency error; it is applied to the radio only with freqComp
+    {
+      float previousDoppler = status.tle.dopplerCalc;
+      status.tle.dopplerCalc = (MySAT.doppler(dfreqRX, P13_FRX) - dfreqRX) * 1000000;
       static uint32_t lastDopplerMs = 0;
       uint32_t nowMs = millis();
+      float rate = 0;
       if (lastDopplerMs != 0 && nowMs - lastDopplerMs >= 200 && nowMs - lastDopplerMs < 10000 && previousDoppler != 0)
-        status.tle.dopplerRate = (status.tle.new_freqDoppler - previousDoppler) * 1000.0f / (nowMs - lastDopplerMs);
-      else
-        status.tle.dopplerRate = 0;
+        rate = (status.tle.dopplerCalc - previousDoppler) * 1000.0f / (nowMs - lastDopplerMs);
+      status.tle.dopplerRate = fabsf(rate) < 1000 ? rate : 0;   // a jump means another satellite, not a rate
       lastDopplerMs = nowMs;
+    }
+
+    if (status.tle.freqComp) {
+
+      status.tle.new_freqDoppler = status.tle.dopplerCalc;
       // Log::console(PSTR("[%s] Starting to listen to %s @ %s mode @ %.4f
       // MHz"), moduleNameString,
       // m.satellite,m.modem_mode,(status.modeminfo.frequency * 1000000 +

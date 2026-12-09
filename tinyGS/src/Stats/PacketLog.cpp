@@ -40,7 +40,8 @@ namespace {
   };
 
   struct __attribute__((packed)) Tuning {     // MAGIC3 records
-    float    dopplerNow;   // Hz, computed from the orbit data at the last update (doppler is what the radio was tuned to)
+    float    dopplerNow;   // Hz, computed from the orbit data at the last update, also when it is not applied
+                           // (doppler is what the radio was tuned to, 0 when the server turned compensation off)
     float    dopplerRate;  // Hz/s
     float    freqOffset;   // Hz, the station's fixed frequency offset sent by the server
     uint8_t  hasDoppler;   // 0: no Doppler computation for this satellite
@@ -177,8 +178,8 @@ void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint
   h.magic = MAGIC3;
   h.len = sizeof(h) + sizeof(Position) + sizeof(Tuning) + rawLen + dataLen;
   Tuning tu = {};
-  tu.hasDoppler = status.modeminfo.tle[0] != 0 && status.tle.freqComp;
-  tu.dopplerNow = status.tle.new_freqDoppler;
+  tu.hasDoppler = status.modeminfo.tle[0] != 0;   // computed from the orbit data even when not applied
+  tu.dopplerNow = status.tle.dopplerCalc;
   tu.dopplerRate = status.tle.dopplerRate;
   tu.freqOffset = status.modeminfo.freqOffset;
   Position pos;
