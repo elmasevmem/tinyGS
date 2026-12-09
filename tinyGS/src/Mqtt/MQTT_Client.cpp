@@ -888,7 +888,13 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
      // Serial.print("Base64 decoded. Length: ");
      // Serial.println(outputLen);
 
+      // start from this satellite's own Doppler: the previous satellite's value must not carry over
+      // (tle() leaves it untouched while the new satellite is still below the horizon)
+      status.tle.freqDoppler = 0;
+      status.tle.new_freqDoppler = 0;
       radio.tle(false);   // only the Doppler correction: radio.begin() below configures the radio once
+      if (status.tle.freqComp && status.tle.dSatEL <= 0 && status.tle.dopplerCalc != 0)
+        status.tle.freqDoppler = status.tle.dopplerCalc;   // not risen yet: wait on the frequency it will rise at
 
       //If you want to print the decoded data for debugging purposes:
     
