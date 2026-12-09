@@ -717,7 +717,7 @@ void ConfigManager::handleOptions()
   bool saved = false;
   if (server.method() == HTTP_POST && server.hasArg("save"))
   {
-    Options::save(server.hasArg("bp"), server.hasArg("cpu"), server.hasArg("wifi"), server.hasArg("fskcrc"));
+    Options::save(server.hasArg("bp"), server.hasArg("cpu"), server.hasArg("wifi"), server.hasArg("fskcrc"), server.hasArg("finedop"));
     if (WiFi.isConnected())
       Options::apply();
     saved = true;
@@ -750,6 +750,8 @@ void ConfigManager::handleOptions()
   s += F("<div class='h'>WiFi stays connected but wakes up less often between router beacons. Commands and the web pages respond more slowly; with some routers the connection can become less stable. Default WiFi power saving is always on.</div>");
   s += String(F("<label><input type='checkbox' name='fskcrc' value='1'")) + (Options::longFskNoCrc() ? " checked" : "") + F("> Long FSK packets without CRC error mark</label>");
   s += F("<div class='h'>For FSK packets of 65 bytes or more (for example GeoScan image packets), a failed software CRC check is not reported: the packet is sent to TinyGS with its bytes, as SX127x boards do (they do not check these packets). The station still checks it: the packet log and statistics show the real result. Off: such packets are sent as \"Error_CRC\", the TinyGS default for SX126x boards.</div>");
+  s += String(F("<label><input type='checkbox' name='finedop' value='1'")) + (Options::fineFskDoppler() ? " checked" : "") + F("> Fine Doppler tracking for FSK satellites</label>");
+  s += F("<div class='h'>Retunes the radio when the Doppler shift has moved 300 Hz instead of 1200 Hz, and recomputes it every second instead of every 4 s. FSK at 9.6 kbps is sensitive to a few hundred Hz of offset; LoRa satellites are not affected. The radio is retuned more often during a pass (a few ms each).</div>");
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
   s += F("<div class='opt' style='font-size:0.85em;color:#555;margin-top:10px;'>Compare the battery history chart on the dashboard before and after a change to see how long the battery lasts.</div>");
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(DASHBOARD_URL) + "';\">Station dashboard</button><br /><br />";

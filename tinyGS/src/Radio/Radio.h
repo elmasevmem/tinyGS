@@ -56,6 +56,8 @@ public:
   void enableInterrupt();
   void disableInterrupt();
   void startRx();
+  float dopplerTolerance();      // Hz: retune when the Doppler shift has moved more than this
+  uint32_t tleRefreshMs();       // how often loop() recomputes the satellite position and Doppler
   void tle(bool retune = true);   // retune=false: only compute the Doppler correction, the caller configures the radio
   void currentRssi();
   int16_t moduleSleep();
