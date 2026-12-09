@@ -87,6 +87,7 @@ struct TextFrame {
 struct Tle {   
   float        freqDoppler = 0;        // Hz
   float        new_freqDoppler = 0;    // Hz
+  float        dopplerRate = 0;        // Hz/s, change of new_freqDoppler between the last two computations
   double       dSatLAT  = 0;           // Satellite latitude
   double       dSatLON  = 0;           // Satellite longitude
   double       dSatAZ   = 0;           // Satellite azimuth

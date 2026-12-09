@@ -405,8 +405,17 @@ void Radio::tle(bool retune)
 
     if (status.tle.freqComp) {
 
+      float previousDoppler = status.tle.new_freqDoppler;
       status.tle.new_freqDoppler =
           (MySAT.doppler(dfreqRX, P13_FRX) - dfreqRX) * 1000000;
+      // rate of change, for the packet log
+      static uint32_t lastDopplerMs = 0;
+      uint32_t nowMs = millis();
+      if (lastDopplerMs != 0 && nowMs - lastDopplerMs >= 200 && nowMs - lastDopplerMs < 10000 && previousDoppler != 0)
+        status.tle.dopplerRate = (status.tle.new_freqDoppler - previousDoppler) * 1000.0f / (nowMs - lastDopplerMs);
+      else
+        status.tle.dopplerRate = 0;
+      lastDopplerMs = nowMs;
       // Log::console(PSTR("[%s] Starting to listen to %s @ %s mode @ %.4f
       // MHz"), moduleNameString,
       // m.satellite,m.modem_mode,(status.modeminfo.frequency * 1000000 +
