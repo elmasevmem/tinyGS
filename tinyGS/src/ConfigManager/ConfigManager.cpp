@@ -846,7 +846,7 @@ void ConfigManager::handlePacketsCsv()
 {
   if (!checkAuth())
     return;
-  char name[48];
+  char name[80];   // 'attachment; filename="tinygs-packets-YYYYMMDD-HHMM.csv"' is 55 characters
   time_t now = time(NULL);
   struct tm lt;
   localtime_r(&now, &lt);
