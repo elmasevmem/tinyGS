@@ -566,7 +566,7 @@ struct RejectedAssignment
   uint16_t len;
   uint8_t payload[1024];
 };
-static RejectedAssignment rejected[3];
+static RejectedAssignment rejected[8];
 static bool replaying = false;
 static const uint32_t REJECTED_MAX_AGE_MS = 20 * 60 * 1000;
 
