@@ -59,7 +59,7 @@ Later updates only need `firmware.bin` at `0x10000` (or the web OTA page). Setti
 2. Select **Board type: 433MHz QRP Labs LightTracker Plus 1.0 SX1268**.
 3. Enter your Wi-Fi, location and MQTT credentials (from the TinyGS Telegram bot), then save.
 
-## 8 MB partition layout (test, branch `lighttracker-8mb`)
+## 8 MB partition layout (recommended for this board)
 
 The LightTracker Plus has 8 MB of flash, but `tinygs_4M_partition_table.csv` uses only the first 4 MB. `tinygs_8M_partition_table.csv` (env `ESP32-S3-USB-8MB`) uses all of it:
 
@@ -71,7 +71,7 @@ The LightTracker Plus has 8 MB of flash, but `tinygs_4M_partition_table.csv` use
 | spiffs (LittleFS: packet log, histories) | 512 KB | 1.9 MB |
 | coredump | 64 KB | 64 KB |
 
-The firmware adapts to the partition it finds: the packet log keeps 1 MB on the 8 MB layout and 192 KB on the 4 MB layout. The battery and noise histories keep 7 days on both.
+The same firmware runs on both layouts and adapts to the partition it finds: the packet log keeps 1 MB on the 8 MB layout and 192 KB on the 4 MB layout. The battery and noise histories keep 7 days on both.
 
 A partition table cannot be changed over the air, so switching needs one USB flash. To keep the settings, write the four parts separately; this skips the settings at 0x9000 (`firmware.factory.bin` at 0x0 also works but erases them, because the merged image fills that region):
 
