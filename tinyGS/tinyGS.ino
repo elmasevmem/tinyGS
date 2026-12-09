@@ -429,6 +429,8 @@ void handleRawSerial()
         ESP.restart();
         break;
       case 'b':
+        Stats::flush();
+        Battery::flush();
         ESP.restart();
         break;
       case 'p':

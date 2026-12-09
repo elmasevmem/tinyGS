@@ -5,6 +5,8 @@
 #include "ArduinoJson.h"
 #include "../Status.h"
 #include "../Logger/Logger.h"
+#include "../Stats/Stats.h"
+#include "../Battery/Battery.h"
 
 extern Status status;
 
@@ -103,6 +105,8 @@ void GithubUpdate::loop()
   Build b = builds[pendingIndex];
   pendingIndex = -1;
 
+  Stats::flush();     // the update restarts the station
+  Battery::flush();
   Log::console(PSTR("Update from GitHub: downloading %s (%s), %u bytes. The station restarts when it is done."),
                b.title.c_str(), b.commit.c_str(), (unsigned)b.size);
   WiFiClientSecure client;
