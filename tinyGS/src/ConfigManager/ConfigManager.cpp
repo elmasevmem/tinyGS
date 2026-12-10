@@ -253,16 +253,32 @@ void ConfigManager::handleDashboard()
     }
   }
 
-  // uint64_t time = millis(); // TODO: add current time
+  // The page is sent in parts: built as one String it no longer fitted in memory on boards with the battery
+  // chart, and String appends that fail are silently skipped (the last buttons went missing).
+  server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "text/html; charset=UTF-8", "");
   String s = String(FPSTR(IOTWEBCONF_HTML_HEAD));
-  s += "<style>" + String(FPSTR(IOTWEBCONF_HTML_STYLE_INNER)) + "</style>";
-  s += "<style>" + String(FPSTR(IOTWEBCONF_DASHBOARD_STYLE_INNER)) + "</style>";
-  s += "<script>" + String(FPSTR(IOTWEBCONF_CONSOLE_SCRIPT)) + "</script>";
-  s += "<script>" + String(FPSTR(IOTWEBCONF_WORLDMAP_SCRIPT)) + "</script>";
+  auto flush = [&]() {
+    if (!s.length()) return;   // an empty chunk would end the reply
+    s.replace("{v}", FPSTR(TITLE_TEXT));
+    server.sendContent(s);
+    s = "";
+  };
+  auto sendPgm = [&](const char* before, PGM_P text, const char* after) {
+    flush();
+    if (*before) server.sendContent(before);
+    server.sendContent_P(text);
+    if (*after) server.sendContent(after);
+  };
+  sendPgm("<style>", IOTWEBCONF_HTML_STYLE_INNER, "</style>");
+  sendPgm("<style>", IOTWEBCONF_DASHBOARD_STYLE_INNER, "</style>");
+  sendPgm("<script>", IOTWEBCONF_CONSOLE_SCRIPT, "</script>");
+  sendPgm("<script>", IOTWEBCONF_WORLDMAP_SCRIPT, "</script>");
   if (Battery::available())
-    s += "<script>" + String(FPSTR(BATTERY_HISTORY_SCRIPT)) + "</script>";
-  s += "<script>" + String(FPSTR(PERF_SCRIPT)) + "</script>";
-  s += "<script>" + String(FPSTR(SEL_SCRIPT)) + "</script>";
+    sendPgm("<script>", BATTERY_HISTORY_SCRIPT, "</script>");
+  sendPgm("<script>", PERF_SCRIPT, "</script>");
+  sendPgm("<script>", SEL_SCRIPT, "</script>");
   s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
   s += FPSTR(IOTWEBCONF_DASHBOARD_BODY_INNER);
   s += "<div><img src=\"" + String(LOGO_URL) + "\"></div><br/>";
@@ -305,6 +321,8 @@ void ConfigManager::handleDashboard()
   svg += "</circle>";
   svg += "</svg></div>";
   s += svg;
+  svg = "";
+  flush();
 
 
 
@@ -400,18 +418,16 @@ void ConfigManager::handleDashboard()
   s += "<tr><td>Boot time </td><td id=\"pwboot\">" + bootString() + "</td></tr>";
   s += F("</table></div>");
   if (Battery::available())
-    s += FPSTR(BATTERY_HISTORY_BLOCK);
-  s += FPSTR(SEL_BLOCK);
-  s += FPSTR(PERF_BLOCK);
-  s += FPSTR(IOTWEBCONF_CONSOLE_BODY_INNER);
+    sendPgm("", BATTERY_HISTORY_BLOCK, "");
+  sendPgm("", SEL_BLOCK, "");
+  sendPgm("", PERF_BLOCK, "");
+  sendPgm("", IOTWEBCONF_CONSOLE_BODY_INNER, "");
   s += "<div style='font-size:0.85em;color:#555;margin:4px 0 0 0;'>The console log is also kept in flash (" + String(ConsoleLog::bytes() / 1024) + " of " + String(ConsoleLog::capacity() / 1024) + " KB, written every 30 s). <a href='" + String(CONSOLE_TXT_URL) + "'>Download log</a> &middot; <form method='post' action='" + String(CONSOLE_CLEAR_URL) + "' style='display:inline' onsubmit=\"return confirm('Delete the saved console log?')\"><button type='submit' style='width:auto;line-height:1.4rem;font-size:0.8rem;padding:0 8px;background-color:#999;'>Clear</button></form></div>";
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(OPTIONS_URL) + "';\">Station options</button><br />";
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
   s += FPSTR(IOTWEBCONF_HTML_END);
-
-  s.replace("{v}", FPSTR(TITLE_TEXT));
-
-  server.send(200, "text/html; charset=UTF-8", s);
+  flush();
+  server.sendContent("");   // end of the chunked reply
 }
 
 void ConfigManager::handleRefreshConsole()
