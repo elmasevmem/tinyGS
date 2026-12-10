@@ -878,6 +878,10 @@ static String htmlEscape(const String& in)
 }
 
 // "Update from GitHub" page: lists the builds in manifest.json on the builds branch and installs the chosen one
+// One-time code in the Install forms: a browser that sends a form again (restoring a tab, reloading the page
+// after an install) must not start another install. Only the forms of the last page shown carry the valid code.
+static uint32_t githubInstallToken = 0;
+
 void ConfigManager::handleGithubUpdate()
 {
   if (!checkAuth())
@@ -888,7 +892,14 @@ void ConfigManager::handleGithubUpdate()
   if (server.method() == HTTP_POST && server.hasArg("install"))
   {
     size_t i = server.arg("install").toInt();
-    if (GithubUpdate::schedule(i, server.arg("commit")))
+    bool tokenOk = githubInstallToken != 0 && server.arg("t") == String(githubInstallToken);
+    githubInstallToken = 0;
+    if (!tokenOk)
+    {
+      Log::console(PSTR("Update from GitHub: an install form was sent again (old page or reload), nothing installed"));
+      msg = F("<div class='R'>This install request came from an old page (or the page was reloaded); nothing was installed. Press Install again if you want it.</div>");
+    }
+    else if (GithubUpdate::schedule(i, server.arg("commit")))
       installing = true;
     else
       msg = F("<div class='R'>The list changed, check for updates again.</div>");
@@ -922,6 +933,7 @@ void ConfigManager::handleGithubUpdate()
       s += "<div class='R'>Last update failed: " + htmlEscape(GithubUpdate::lastError()) + "</div>";
     if (GithubUpdate::checked())
     {
+      githubInstallToken = esp_random() | 1;
       if (GithubUpdate::count() == 0)
         s += F("<div>No builds found.</div>");
       for (size_t i = 0; i < GithubUpdate::count(); i++)
@@ -936,7 +948,7 @@ void ConfigManager::handleGithubUpdate()
         String q = b.title + " (" + b.commit + ")";   // for the confirm() text: no quotes or backslashes
         q.replace("'", ""); q.replace("\"", ""); q.replace("\\", "");
         s += "<form method='post' action='" + String(GITHUB_UPDATE_URL) + "' onsubmit=\"return confirm('Install " + htmlEscape(q) + " and restart the station?');\">";
-        s += "<input type='hidden' name='install' value='" + String(i) + "'><input type='hidden' name='commit' value='" + htmlEscape(b.commit) + "'>";
+        s += "<input type='hidden' name='install' value='" + String(i) + "'><input type='hidden' name='commit' value='" + htmlEscape(b.commit) + "'><input type='hidden' name='t' value='" + String(githubInstallToken) + "'>";
         s += String(F("<button type='submit' style='line-height:2rem;font-size:1rem;'>")) + (GithubUpdate::isInstalled(b) ? F("Install again") : F("Install")) + F("</button></form></div>");
       }
     }

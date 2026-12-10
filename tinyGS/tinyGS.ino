@@ -160,6 +160,10 @@ void setup()
   configManager.setWifiConnectionCallback(wifiConnected);
   configManager.setConfiguredCallback(configured);
   configManager.init();
+  // the clock keeps running through a software restart: use local time in the log from here on, not only once
+  // WiFi connects (setupNTP)
+  setenv("TZ", configManager.getTZ(), 1);
+  tzset();
   if (configManager.isFailSafeActive())
   {
     configManager.setConfiguredCallback(NULL);

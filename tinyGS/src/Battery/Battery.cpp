@@ -178,10 +178,10 @@ namespace {
       return pinMilliVolts(LT_PLUS_VBAT_PIN) * scaleFor(false) / 1000.0f;
     if (wsCtrlLevel < 0) {
       float lo = stickPinMv(LOW), hi = stickPinMv(HIGH);
-      wsCtrlLevel = hi > lo ? HIGH : LOW;
+      wsCtrlLevel = hi > lo + 100 ? HIGH : LOW;   // LOW (the known level for this board) unless HIGH is clearly the one
       wsLo = lo;
       wsHi = hi;
-      lastPinMv = hi > lo ? hi : lo;
+      lastPinMv = wsCtrlLevel == HIGH ? hi : lo;
       Serial.printf("Battery (Wireless Stick V3): GPIO1 %.0f mV with GPIO37 LOW, %.0f mV with HIGH; using %s, x%.2f = %.2f V\n",
                     lo, hi, wsCtrlLevel ? "HIGH" : "LOW", scaleFor(true), lastPinMv * scaleFor(true) / 1000.0f);
       wsDetected = true;   // logged by update(): the logger may not run yet during bootCheck()
