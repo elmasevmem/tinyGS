@@ -1,7 +1,11 @@
 #include "ResetReason.h"
 #include <Arduino.h>
+#include <Preferences.h>
 #include <string.h>
 
+// The cause is kept in RTC memory and, because the RTC variable's address can change when a new firmware
+// is installed (an update from GitHub), also in NVS. Both are rare writes: only before a restart the
+// firmware makes itself.
 struct RestartCause
 {
   uint32_t magic;
@@ -17,6 +21,12 @@ void setRestartCause(const char* cause)
   strncpy(savedCause.text, cause, sizeof(savedCause.text) - 1);
   savedCause.text[sizeof(savedCause.text) - 1] = 0;
   savedCause.magic = CAUSE_MAGIC;
+  Preferences p;
+  if (p.begin("rstcause", false))
+  {
+    p.putString("c", savedCause.text);
+    p.end();
+  }
 }
 
 const char* restartCause()
@@ -24,12 +34,24 @@ const char* restartCause()
   if (!bootRead)
   {
     bootRead = true;
-    if (savedCause.magic == CAUSE_MAGIC && esp_reset_reason() == ESP_RST_SW)
+    bool sw = esp_reset_reason() == ESP_RST_SW;
+    if (savedCause.magic == CAUSE_MAGIC && sw)
     {
       strncpy(bootCause, savedCause.text, sizeof(bootCause) - 1);
       bootCause[sizeof(bootCause) - 1] = 0;
     }
     savedCause.magic = 0;   // used once
+    Preferences p;
+    if (p.begin("rstcause", false))
+    {
+      if (p.isKey("c"))
+      {
+        if (sw && !bootCause[0])
+          p.getString("c", bootCause, sizeof(bootCause));
+        p.remove("c");   // used once
+      }
+      p.end();
+    }
   }
   return bootCause;
 }

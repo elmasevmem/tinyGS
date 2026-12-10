@@ -137,6 +137,9 @@ void wifiConnected()
   configManager.delay(400); // wait to show the connected screen and stabilize frequency
 }
 
+// the loop task gets 16 KB of stack (default 8 KB): replaying a saved assignment after a restart left less than 2 KB
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+
 void setup()
 { 
 #if CONFIG_IDF_TARGET_ESP32C3
@@ -152,8 +155,6 @@ void setup()
   Log::initAsync();
   
   improvWiFi.setVersion (status.version);
-  Log::console (PSTR ("TinyGS Version %d - %s"), status.version, status.git_version);
-  Log::console(PSTR("Chip  %s - %d"),  ESP.getChipModel(),ESP.getChipRevision());
   if ((configManager.getMqttServer ()[0] == '\0') || (configManager.getMqttUser ()[0] == '\0') || (configManager.getMqttPass ()[0] == '\0')) {
       mqttCredentials.generateOTPCode ();
   }
@@ -164,6 +165,8 @@ void setup()
   // WiFi connects (setupNTP)
   setenv("TZ", configManager.getTZ(), 1);
   tzset();
+  Log::console (PSTR ("TinyGS Version %d - %s"), status.version, status.git_version);
+  Log::console(PSTR("Chip  %s - %d"),  ESP.getChipModel(),ESP.getChipRevision());
   if (configManager.isFailSafeActive())
   {
     configManager.setConfiguredCallback(NULL);
