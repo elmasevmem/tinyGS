@@ -149,6 +149,8 @@ ConfigManager::ConfigManager()
   server.on(SELECTION_URL, [this] { handleSelection(); });
   server.on(OPTIONS_URL, [this] { handleOptions(); });
   server.on(GITHUB_UPDATE_URL, [this] { handleGithubUpdate(); });
+  // the download runs in loop(): it calls this so the update page can follow its progress
+  GithubUpdate::setServiceHook([] { ConfigManager::getInstance().server.handleClient(); });
   server.on(PACKETS_CSV_URL, [this] { handlePacketsCsv(); });
   server.on(CONSOLE_TXT_URL, [this] { handleConsoleTxt(); });
   server.on(CONSOLE_CLEAR_URL, HTTP_POST, [this] { handleConsoleClear(); });
@@ -919,6 +921,16 @@ void ConfigManager::handleGithubUpdate()
   if (!checkAuth())
     return;
 
+  if (server.hasArg("log"))
+  {
+    // progress for the page: first line the state (0 none, 1 downloading, 2 installed, 3 failed) and the
+    // running version, then the update's lines
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "text/plain; charset=UTF-8",
+                String(GithubUpdate::state()) + " " + status.git_version + "\n" + GithubUpdate::log());
+    return;
+  }
+
   String msg;
   bool installing = false;
   if (server.method() == HTTP_POST && server.hasArg("install"))
@@ -950,8 +962,7 @@ void ConfigManager::handleGithubUpdate()
   String s = String(FPSTR(IOTWEBCONF_HTML_HEAD));
   s += "<style>" + String(FPSTR(IOTWEBCONF_HTML_STYLE_INNER)) + "</style>";
   s += F("<style>.R{color:#c00;} .bl{max-width:560px;margin:0 auto;text-align:left;font-family:Arial;} .b{border:2px groove;border-radius:0.3rem;padding:8px 10px;margin:10px 0;} .b .n{font-size:0.85em;color:#555;margin:4px 0;} .cur{color:green;font-weight:bold;}</style>");
-  if (installing)
-    s += "<meta http-equiv='refresh' content='120;url=" + String(ROOT_URL) + "'>";
+  s += F("<style>#ul{white-space:pre-wrap;word-break:break-word;font-family:monospace;font-size:12px;background:#f4f4f4;border:1px solid #ccc;padding:6px;text-align:left;max-height:50vh;overflow:auto;} #ust{font-weight:bold;margin:6px 0;} .G{color:green;}</style>");
   s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
   s += FPSTR(IOTWEBCONF_HTML_BODY_INNER);
   s += F("<h3>Update from GitHub</h3><div class='bl'>");
@@ -960,7 +971,34 @@ void ConfigManager::handleGithubUpdate()
   if (installing)
   {
     const GithubUpdate::Build& b = GithubUpdate::build(server.arg("install").toInt());
-    s += "<div class='b'>Installing <b>" + htmlEscape(b.title) + "</b> (" + htmlEscape(b.commit) + ").<br>The station downloads it, restarts and keeps its settings. This page goes back to the start page in 2 minutes. Progress is shown in the console on the dashboard.</div>";
+    s += "<div class='b'>Installing <b>" + htmlEscape(b.title) + "</b> (" + htmlEscape(b.commit) + ").<br>The station downloads it, restarts and keeps its settings.</div>";
+  }
+  bool showLog = installing || GithubUpdate::state() != 0;
+  if (showLog)
+  {
+    s += F("<div id='ust'></div><div id='ul'></div>");
+    // polls ?log=1 every second; while the station restarts the requests fail, then it answers with the new
+    // version (state 0)
+    s += F("<script>(function(){var U='");
+    s += GITHUB_UPDATE_URL;
+    s += F("?log=1',st=document.getElementById('ust'),ul=document.getElementById('ul'),last='',lastT=Date.now(),seen=-1,down=0,from='");
+    s += htmlEscape(status.git_version);
+    s += F("';"
+           "function show(t,c){st.textContent=t;st.className=c||'';}"
+           "function poll(){var x=new XMLHttpRequest();x.timeout=4000;x.open('GET',U+'&_='+Date.now());"
+           "x.onload=function(){if(x.status!=200){fail();return;}var t=x.responseText,i=t.indexOf('\\n'),h=t.substring(0,i).split(' '),s=+h[0],v=h[1],b=t.substring(i+1);"
+           "if(seen>0&&s==0){show('Restarted, now running '+v+(v==from?' (same version: the update was not installed)':''),v==from?'R':'G');return;}"
+           "seen=s;down=0;if(b!=last){last=b;lastT=Date.now();ul.textContent=b;ul.scrollTop=ul.scrollHeight;}"
+           "var q=Math.round((Date.now()-lastT)/1000);"
+           "if(s==1)show('Downloading'+(q>=5?' - no new line for '+q+' s':''),q>=20?'R':'');"
+           "else if(s==2)show('Installed, the station is restarting...','G');"
+           "else if(s==3){show('The update failed (see the lines below). Nothing was changed.','R');return;}"
+           "setTimeout(poll,1000);};"
+           "x.onerror=x.ontimeout=fail;x.send();}"
+           "function fail(){down++;if(seen==2)show('The station is restarting...','G');"
+           "else if(seen==1&&down>1)show('The station does not answer ('+down+' tries): the download is probably waiting for data from GitHub','R');"
+           "setTimeout(poll,1000);}"
+           "poll();})();</script>");
   }
   else
   {

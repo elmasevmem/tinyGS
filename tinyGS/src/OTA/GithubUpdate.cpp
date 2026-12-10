@@ -1,5 +1,7 @@
 #include "GithubUpdate.h"
 #include <WiFi.h>
+#include <stdarg.h>
+#include <time.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <HTTPUpdate.h>
@@ -22,7 +24,53 @@ namespace {
   int pendingIndex = -1;
   String lastErr;
   int lastPct = -1;
+  // lines of the current/last update for the "Update from GitHub" page (also written to the console)
+  String ulog;
+  int ustate = 0;   // see GithubUpdate::state()
+  void (*serviceHook)() = nullptr;
+  uint32_t lastService = 0;
 }
+
+static void ul(const char* fmt, ...)
+{
+  char buf[256];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  Log::console(PSTR("%s"), buf);
+  char ts[12] = "";
+  time_t now = time(nullptr);
+  struct tm tmv;
+  if (now > 1600000000 && localtime_r(&now, &tmv))
+    strftime(ts, sizeof(ts), "%H:%M:%S ", &tmv);
+  if (ulog.length() > 3000)
+    ulog = ulog.substring(ulog.indexOf('\n', 1000) + 1);
+  ulog += ts;
+  ulog += buf;
+  ulog += '\n';
+}
+
+// keeps the web pages answering while the download runs (the update page polls its progress)
+static void service(bool force = false)
+{
+  if (serviceHook && (force || millis() - lastService > 200)) {
+    lastService = millis();
+    serviceHook();
+  }
+}
+
+static void waitServing(uint32_t ms)
+{
+  for (uint32_t t0 = millis(); millis() - t0 < ms; ) {
+    service(true);
+    delay(20);
+  }
+}
+
+void GithubUpdate::setServiceHook(void (*hook)()) { serviceHook = hook; }
+int GithubUpdate::state() { return ustate; }
+const String& GithubUpdate::log() { return ulog; }
 
 static bool fetch(const String& url, bool api, String& body, String& error)
 {
@@ -54,6 +102,10 @@ static bool checkInner(String& error);
 // Station options are restored afterwards, and an update restarts the station with them
 bool GithubUpdate::check(String& error)
 {
+  if (ustate == 1) {
+    error = "an update is being installed";
+    return false;
+  }
   Options::boost();
   bool ok = checkInner(error);
   Options::apply();
@@ -107,7 +159,7 @@ bool GithubUpdate::isInstalled(const Build& b)
 
 bool GithubUpdate::schedule(size_t i, const String& commit)
 {
-  if (i >= buildCount || builds[i].commit != commit)
+  if (ustate == 1 || i >= buildCount || builds[i].commit != commit)
     return false;
   pendingIndex = i;
   lastErr = "";
@@ -118,13 +170,15 @@ void GithubUpdate::loop()
 {
   if (pendingIndex < 0)
     return;
-  delay(500);   // let the web page that scheduled it be sent
   Build b = builds[pendingIndex];
   pendingIndex = -1;
+  ustate = 1;
+  ulog = "";
+  waitServing(500);   // let the web page that scheduled it be sent
 
   Options::boost();
-  Log::console(PSTR("Update from GitHub: downloading %s (%s), %u bytes. The station restarts when it is done."),
-               b.title.c_str(), b.commit.c_str(), (unsigned)b.size);
+  ul("Update from GitHub: downloading %s (%s), %u bytes. The station restarts when it is done.",
+     b.title.c_str(), b.commit.c_str(), (unsigned)b.size);
   Stats::flush();     // the update restarts the station
   Battery::flush();
   ConsoleLog::flush();
@@ -135,8 +189,9 @@ void GithubUpdate::loop()
     int pct = total > 0 ? (int)((int64_t)cur * 100 / total) : 0;
     if (pct / 10 != lastPct / 10) {
       lastPct = pct;
-      Log::console(PSTR("Update from GitHub: %d%%"), pct);
+      ul("Update from GitHub: %d%%", pct);
     }
+    service();
   });
   // up to 4 tries: the API (newest file) and raw.githubusercontent.com in turn. Each try has its own TLS client,
   // closed before the next one (two open TLS clients do not fit in memory: the second was refused).
@@ -148,11 +203,10 @@ void GithubUpdate::loop()
     {
       // a stalled download was followed by refused connections for several seconds: wait longer each time
       static const uint16_t WAIT_S[4] = {0, 10, 30, 60};
-      Log::console(PSTR("Update from GitHub: try %d of 4 (%s) in %u s"), attempt + 1, api ? "GitHub API" : "raw.githubusercontent.com", WAIT_S[attempt]);
-      for (uint32_t t0 = millis(); millis() - t0 < WAIT_S[attempt] * 1000UL; )
-        delay(100);
+      ul("Update from GitHub: try %d of 4 (%s) in %u s", attempt + 1, api ? "GitHub API" : "raw.githubusercontent.com", WAIT_S[attempt]);
+      waitServing(WAIT_S[attempt] * 1000UL);
       if (!WiFi.isConnected())
-        Log::console(PSTR("Update from GitHub: WiFi is not connected"));
+        ul("Update from GitHub: WiFi is not connected");
     }
     lastPct = -1;
     WiFiClientSecure client;
@@ -163,14 +217,15 @@ void GithubUpdate::loop()
     else
       ret = httpUpdate.update(client, String(BASE_URL) + b.file);
     if (ret == HTTP_UPDATE_FAILED)
-      Log::console(PSTR("Update from GitHub: download from %s failed (%s; WiFi %s, RSSI %d dBm, free memory %u bytes, largest block %u)"),
+      ul("Update from GitHub: download from %s failed (%s; WiFi %s, RSSI %d dBm, free memory %u bytes, largest block %u)",
                    api ? "the GitHub API" : "raw.githubusercontent.com", httpUpdate.getLastErrorString().c_str(),
                    WiFi.isConnected() ? "connected" : "not connected", (int)WiFi.RSSI(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
     client.stop();
   }
   if (ret == HTTP_UPDATE_OK) {
-    Log::console(PSTR("Update from GitHub: %s (%s) installed, restarting"), b.title.c_str(), b.commit.c_str());
-    delay(50);   // the logger task writes the line
+    ul("Update from GitHub: %s (%s) installed, restarting", b.title.c_str(), b.commit.c_str());
+    ustate = 2;
+    waitServing(1500);   // the update page reads this line before the restart
     ConsoleLog::flush();
     delay(200);
     {
@@ -181,7 +236,8 @@ void GithubUpdate::loop()
   }
   if (ret == HTTP_UPDATE_FAILED) {
     lastErr = "(" + String(httpUpdate.getLastError()) + ") " + httpUpdate.getLastErrorString();
-    Log::console(PSTR("Update from GitHub failed: %s"), lastErr.c_str());
+    ul("Update from GitHub failed: %s", lastErr.c_str());
   }
+  ustate = 3;
   Options::apply();   // only reached when the update failed
 }

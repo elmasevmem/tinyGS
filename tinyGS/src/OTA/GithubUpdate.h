@@ -38,6 +38,10 @@ namespace GithubUpdate {
   bool pending();
   void loop();                        // call from loop(); downloads, flashes and restarts
   const String& lastError();
+  // progress for the update page: 0 none since the start, 1 downloading, 2 installed (restarting), 3 failed
+  int state();
+  const String& log();                // lines of the current or last update
+  void setServiceHook(void (*hook)());   // called during the download so the web server keeps answering
 }
 
 #endif
