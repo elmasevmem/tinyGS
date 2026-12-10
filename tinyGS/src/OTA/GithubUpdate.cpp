@@ -127,8 +127,6 @@ void GithubUpdate::loop()
   Stats::flush();     // the update restarts the station
   Battery::flush();
   ConsoleLog::flush();
-  WiFiClientSecure client;
-  client.useBuiltinCACertBundle();
   httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   httpUpdate.rebootOnUpdate(false);   // restart below, after the log is saved
   lastPct = -1;
@@ -139,14 +137,29 @@ void GithubUpdate::loop()
       Log::console(PSTR("Update from GitHub: %d%%"), pct);
     }
   });
-  // the API first (newest file), then raw.githubusercontent.com
-  t_httpUpdate_return ret = httpUpdate.update(client, String(API_URL) + b.file + API_REF, "",
-                                              [](HTTPClient* h) { h->addHeader("Accept", "application/vnd.github.raw"); });
-  if (ret == HTTP_UPDATE_FAILED) {
-    Log::console(PSTR("Update from GitHub: API download failed (%s), trying raw.githubusercontent.com"), httpUpdate.getLastErrorString().c_str());
-    WiFiClientSecure client2;
-    client2.useBuiltinCACertBundle();
-    ret = httpUpdate.update(client2, String(BASE_URL) + b.file);
+  // up to 4 tries: the API (newest file) and raw.githubusercontent.com in turn. Each try has its own TLS client,
+  // closed before the next one (two open TLS clients do not fit in memory: the second was refused).
+  t_httpUpdate_return ret = HTTP_UPDATE_FAILED;
+  for (int attempt = 0; attempt < 4 && ret != HTTP_UPDATE_OK; attempt++)
+  {
+    bool api = attempt % 2 == 0;
+    if (attempt)
+    {
+      Log::console(PSTR("Update from GitHub: try %d of 4 (%s) in 3 s"), attempt + 1, api ? "GitHub API" : "raw.githubusercontent.com");
+      delay(3000);
+    }
+    lastPct = -1;
+    WiFiClientSecure client;
+    client.useBuiltinCACertBundle();
+    if (api)
+      ret = httpUpdate.update(client, String(API_URL) + b.file + API_REF, "",
+                              [](HTTPClient* h) { h->addHeader("Accept", "application/vnd.github.raw"); });
+    else
+      ret = httpUpdate.update(client, String(BASE_URL) + b.file);
+    if (ret == HTTP_UPDATE_FAILED)
+      Log::console(PSTR("Update from GitHub: download from %s failed (%s)"), api ? "the GitHub API" : "raw.githubusercontent.com",
+                   httpUpdate.getLastErrorString().c_str());
+    client.stop();
   }
   if (ret == HTTP_UPDATE_OK) {
     Log::console(PSTR("Update from GitHub: %s (%s) installed, restarting"), b.title.c_str(), b.commit.c_str());
