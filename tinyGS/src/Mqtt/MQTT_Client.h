@@ -88,6 +88,7 @@ public:
   void queueRx(const String& packet, bool noisy, const String& raw_packet);
   void manageMQTTData(char *topic, uint8_t *payload, unsigned int length);
   void retakeRejected();
+  void selectionJson(String& out);   // dashboard "Satellite selection" card
   void sendStatus ();
   void sendAdvParameters ();
   void sendWeblogin ();

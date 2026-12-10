@@ -143,6 +143,7 @@ ConfigManager::ConfigManager()
   server.on(REFRESH_WORLDMAP_URL, [this] { handleRefreshWorldmap(); });
   server.on(BATTERY_URL, [this] { handleBatteryHistory(); });
   server.on(PERF_URL, [this] { handlePerf(); });
+  server.on(SELECTION_URL, [this] { handleSelection(); });
   server.on(OPTIONS_URL, [this] { handleOptions(); });
   server.on(GITHUB_UPDATE_URL, [this] { handleGithubUpdate(); });
   server.on(PACKETS_CSV_URL, [this] { handlePacketsCsv(); });
@@ -261,6 +262,7 @@ void ConfigManager::handleDashboard()
   if (Battery::available())
     s += "<script>" + String(FPSTR(BATTERY_HISTORY_SCRIPT)) + "</script>";
   s += "<script>" + String(FPSTR(PERF_SCRIPT)) + "</script>";
+  s += "<script>" + String(FPSTR(SEL_SCRIPT)) + "</script>";
   s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
   s += FPSTR(IOTWEBCONF_DASHBOARD_BODY_INNER);
   s += "<div><img src=\"" + String(LOGO_URL) + "\"></div><br/>";
@@ -399,6 +401,7 @@ void ConfigManager::handleDashboard()
   s += F("</table></div>");
   if (Battery::available())
     s += FPSTR(BATTERY_HISTORY_BLOCK);
+  s += FPSTR(SEL_BLOCK);
   s += FPSTR(PERF_BLOCK);
   s += FPSTR(IOTWEBCONF_CONSOLE_BODY_INNER);
   s += "<div style='font-size:0.85em;color:#555;margin:4px 0 0 0;'>The console log is also kept in flash (" + String(ConsoleLog::bytes() / 1024) + " of " + String(ConsoleLog::capacity() / 1024) + " KB, written every 30 s). <a href='" + String(CONSOLE_TXT_URL) + "'>Download log</a> &middot; <form method='post' action='" + String(CONSOLE_CLEAR_URL) + "' style='display:inline' onsubmit=\"return confirm('Delete the saved console log?')\"><button type='submit' style='width:auto;line-height:1.4rem;font-size:0.8rem;padding:0 8px;background-color:#999;'>Clear</button></form></div>";
@@ -711,6 +714,18 @@ void ConfigManager::handlePerf()
   perfServer = &server;
   Stats::writeJson(sendPerfChunk);
   server.sendContent("");
+}
+
+// Satellite selection card: the satellite listened to and the turned-down assignments in memory, see
+// MQTT_Client::selectionJson()
+void ConfigManager::handleSelection()
+{
+  if (!checkAuth())
+    return;
+  String json;
+  MQTT_Client::getInstance().selectionJson(json);
+  server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
+  server.send(200, F("application/json"), json);
 }
 
 // "Station options" page: checkboxes kept by Options (NVS), applied right away

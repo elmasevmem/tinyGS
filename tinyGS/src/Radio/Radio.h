@@ -63,7 +63,9 @@ public:
   // Minutes of the rest of this pass with a sky weight of 50 % or more (Options::skyWeight); score (optional)
   // adds up every minute as (1 + min(el, 60) / 30) x sky weight: about 1.3 at 10 deg, 2 at 30 deg and 3 at
   // 60 deg and above (closer = stronger), times how open the sky is in that direction
-  static int minutesInView(const uint8_t* tle, int maxMinutes = 15, float* score = nullptr);
+  // path (optional, room for maxMinutes + 1 points): azimuth and elevation of each minute above the horizon
+  static int minutesInView(const uint8_t* tle, int maxMinutes = 15, float* score = nullptr,
+                           int16_t (*path)[2] = nullptr, int* pathLen = nullptr);
   float dopplerTolerance();      // Hz: retune when the Doppler shift has moved more than this
   uint32_t tleRefreshMs();       // how often loop() recomputes the satellite position and Doppler
   void tle(bool retune = true);   // retune=false: only compute the Doppler correction, the caller configures the radio
