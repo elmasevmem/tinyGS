@@ -96,10 +96,10 @@ function clAdd(t,l){var m=l.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d |^\(\+\d
  var k=clC(l);d=document.createElement('div');if(k)d.className=k;d.textContent=l;t.appendChild(d);}
 function clE(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
 function f(p){var c,o='',t;clearTimeout(lt);t=document.getElementById('t1');if(p==1){c=document.getElementById('c1');o='&c1='+encodeURIComponent(c.value);c.value='';t.scrollTop=99999;sn=t.scrollTop;}
- if(t.scrollTop>=sn){if(x!=null){x.abort();}x=new XMLHttpRequest();x.onreadystatechange=function(){if(x.readyState==4&&x.status==200){var z,a=x.responseText;id=a.substr(0,a.indexOf('\n'));z=a.substr(a.indexOf('\n')+1);
-  if(z.length>0){var ls=z.split('\n');if(ls[ls.length-1]=='')ls.pop();for(var i=0;i<ls.length;i++)clAdd(t,ls[i]);while(t.childNodes.length>800)t.removeChild(t.firstChild);}
-  t.scrollTop=99999;sn=t.scrollTop;}};x.open('GET','cs?c2='+id+o,true);x.send();}lt=setTimeout(f,2345);return false;}
-window.addEventListener('load',f);)~~";
+ if(t.scrollTop+t.clientHeight>=t.scrollHeight-40||sn==0){if(x!=null){x.abort();}x=new XMLHttpRequest();x.onreadystatechange=function(){if(x.readyState==4&&x.status==200){var z,a=x.responseText;id=a.substr(0,a.indexOf('\n'));z=a.substr(a.indexOf('\n')+1);
+  if(z.length>0){var ls=z.split('\n');if(ls[ls.length-1]=='')ls.pop();for(var i=0;i<ls.length;i++){try{clAdd(t,ls[i]);}catch(e){var d=document.createElement('div');d.textContent=ls[i];t.appendChild(d);}}while(t.childNodes.length>800)t.removeChild(t.firstChild);}
+  t.scrollTop=99999;sn=1;}};x.open('GET','cs?c2='+id+o,true);x.send();}lt=setTimeout(f,2345);return false;}
+if(document.readyState=='loading')document.addEventListener('DOMContentLoaded',function(){f();});else f();)~~";
 const char ADVANCED_CONFIG_SCRIPT[] PROGMEM = 
     "function setup_click(eid){var ec=document.getElementById(eid);ec.onclick=function(){editElementDict(ec);};}" 
     "function dictTable(dict){var tb = '<table id=""current-table"" rules=""all"" style=""background-color:#f0f0f0;border:1px solid black;"">';for(const [key, value] of Object.entries(dict)) { var valuestr=value; if (typeof value =='string') {valuestr='&quot;'+value+'&quot;'}; tb += '<tr><td style=""padding:2px 2px 2px 2px;"">' + key + '</td><td><input id=""d-' + key + '"" type=""text"" 255 placeholder=\"' + valuestr + '\" value=\"' + valuestr + '\" style=""padding:2px 2px 2px 2px;""><div class=""em""></div></input></td></tr>'; } tb += '</table>'; return tb; }"
