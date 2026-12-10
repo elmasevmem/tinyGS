@@ -57,6 +57,7 @@ Bundan sonraki güncellemeler web arayüzünden: **Update from GitHub** (bu kart
 | WiFi power saving max | açık | |
 | Long FSK packets without CRC error mark | açık | SX1262 de 65 bayt üstü paketlerde CRC kontrol ediyor; bu ayar burada da geçerli |
 | Fine Doppler tracking for FSK | açık | |
+| Correct a single wrong bit | açık | CRC tutmayan ≤128 baytlık paketlerde tek bit hatayı düzeltir |
 | Smart satellite selection | açık | eski "Horizon mask"ın yerine geçti |
 | Yön katsayıları (%) | **K 85, KD 50, D 35, GD 10, G 5, GB 5, B 10, KB 100** | 10 günlük paketlerden ölçüldü (kuzeye bakan pencere); firmware'in varsayılanı, girmen gerekmez |
 | Her yön tam sayılır | **90°** (kapalı) | Tepede de bina var; varsayılan |
@@ -70,7 +71,7 @@ Anten yeri değişirse maskeyi de yeniden düşünmek gerekir.
 |---|---|
 | Akıllı uydu seçimi (yön katsayıları, yükseklik puanı, reddedilenleri geri alma) | Evet |
 | Hassas FSK Doppler takibi, uydu değişiminde Doppler sıfırlama | Evet |
-| Uzun FSK paketlerinde CRC işareti yok; eksik CRC ayarında kontrolü atlama | Evet |
+| Uzun FSK paketlerinde CRC işareti yok; eksik CRC ayarında kontrolü atlama; tek bit CRC düzeltme | Evet |
 | Paket arşivi (CSV), konsol logu (flash'ta), istasyon performansı, gürültü geçmişi, geçişler | Evet (8 MB düzen: 1.9 MB veri alanı) |
 | Uydu uzaklığı, yörüngeden Doppler ve CSV sütunları | Evet |
 | Update from GitHub | Evet, kendi klasörü `heltec-stick-v3/` |
