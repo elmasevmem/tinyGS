@@ -55,9 +55,10 @@ Açılışta, AP kipinde ve bağlanırken kısaltılmış ekranlar çıkar. Gün
 ## LightTracker'dan geçerken dikkat
 
 - **Aynı istasyon adını kullanacaksan** LightTracker'ı önce kapat; aynı MQTT kullanıcısıyla iki kart aynı anda bağlanamaz.
-- **Frekans kayması (−620 Hz):** Açılışta görünen `Set Frequency OffSet to -620.000 Hz`, sunucudaki istasyon ayarından
-  geliyor ve LightTracker'daki E22 modülünün kristaline özgü. Heltec'in kristali farklı: tinyGS'teki istasyon ayarında
-  bunu **0** yap. Doğru değeri birkaç gün paket topladıktan sonra paket CSV'sinden hesaplarız.
+- **Frekans kayması:** Açılışta görünen `Set Frequency OffSet to -620.000 Hz` TinyGS sunucusundan geliyor (MQTT `foff`);
+  sitede değiştirilemiyor. LightTracker'da 5 LoRa paketini diğer istasyonlarla karşılaştırınca doğru değer yaklaşık 0 Hz
+  çıktı. Heltec'te Station options'ta **Local frequency offset** açık, değer **0** ile başla; birkaç çok istasyonlu
+  LoRa paketiyle (frekans hatası + Doppler, diğer istasyonlarla) kontrol ederiz.
 - **Station options** NVS'te tutuluyor, yeni karta taşınmaz; aşağıdaki değerleri yeniden gir.
 - **Anten:** Kartta IPEX (u.FL) soket var; mevcut anteni kullanmak için IPEX–SMA ara kablo gerekir.
 
@@ -70,6 +71,7 @@ Açılışta, AP kipinde ve bağlanırken kısaltılmış ekranlar çıkar. Gün
 | WiFi power saving max | açık | |
 | Long FSK packets without CRC error mark | açık | SX1262 de 65 bayt üstü paketlerde CRC kontrol ediyor; bu ayar burada da geçerli |
 | Fine Doppler tracking for FSK | açık | |
+| Local frequency offset | açık, 0 Hz | sunucunun −620 Hz değeri yerine; Heltec'in kendi değeri ölçülünce düzeltilir |
 | Correct a single wrong bit | açık | CRC tutmayan ≤128 baytlık paketlerde tek bit hatayı düzeltir |
 | Smart satellite selection | açık | eski "Horizon mask"ın yerine geçti |
 | Yön katsayıları (%) | **K 85, KD 50, D 35, GD 10, G 5, GB 5, B 10, KB 100** | 10 günlük paketlerden ölçüldü (kuzeye bakan pencere); firmware'in varsayılanı, girmen gerekmez |
