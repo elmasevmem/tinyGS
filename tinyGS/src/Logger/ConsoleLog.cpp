@@ -48,9 +48,27 @@ static bool hexDumpLine(const char* l)
   return n >= 20 && hx(l[0]) && hx(l[1]) && l[2] == ' ' && ((hx(l[3]) && hx(l[4]) && l[5] == ' ') || l[3] == ' ');
 }
 
+// "[SX1262] Starting to listen to <sat> @ <mode> mode @ <MHz>" repeated for the same satellite and mode: the Doppler
+// retuning of FSK satellites, every few seconds during a pass. Only the first one is kept in flash.
+static bool repeatedRetune(const char* l)
+{
+  static char last[48] = "";
+  const char* p = strstr(l, "] Starting to listen to ");
+  if (!p)
+    return false;
+  p += 24;
+  const char* e = strstr(p, " mode @ ");   // satellite and mode, without the frequency
+  size_t n = e ? (size_t)(e - p) : strlen(p);
+  if (n >= sizeof(last)) n = sizeof(last) - 1;
+  bool same = strlen(last) == n && strncmp(last, p, n) == 0;
+  memcpy(last, p, n);
+  last[n] = 0;
+  return same;
+}
+
 void ConsoleLog::add(const char* line)
 {
-  if (hexDumpLine(line))
+  if (hexDumpLine(line) || repeatedRetune(line))
     return;
   char head[24];
   time_t now = time(NULL);
