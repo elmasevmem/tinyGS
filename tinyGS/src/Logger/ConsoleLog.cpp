@@ -37,8 +37,21 @@ namespace {
   }
 }
 
+// Packet hex dump rows ("EB F7 C0 10 ...  ascii") and the dashed lines around them: shown on the dashboard
+// but not kept in flash, where they took most of the space; the packet log CSV has every packet's bytes.
+static bool hexDumpLine(const char* l)
+{
+  auto hx = [](char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'); };
+  size_t n = strlen(l);
+  if (n >= 20 && strspn(l, "-") >= 20)
+    return true;
+  return n >= 20 && hx(l[0]) && hx(l[1]) && l[2] == ' ' && ((hx(l[3]) && hx(l[4]) && l[5] == ' ') || l[3] == ' ');
+}
+
 void ConsoleLog::add(const char* line)
 {
+  if (hexDumpLine(line))
+    return;
   char head[24];
   time_t now = time(NULL);
   if (now > 1600000000) {
