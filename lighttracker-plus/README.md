@@ -1,6 +1,6 @@
 # QRP Labs LightTracker Plus 1.0 (8 MB partition layout)
 
-Built from `main`, commit `2418e62`, env `ESP32-S3-USB-8MB`.
+Built from `main`, commit `7907650`, env `ESP32-S3-USB-8MB`.
 Updates: the "Update from GitHub" page of the station reads `manifest.json` in this folder and installs `firmware.bin`; the partition layout and settings are kept.
 The four parts below are for a USB flash, e.g. moving a board from the 4 MB layout (a partition table can only be changed over USB).
 

@@ -2,9 +2,9 @@
  {
   "name": "main",
   "title": "LightTracker Plus (8 MB)",
-  "commit": "2418e62",
+  "commit": "7907650",
   "date": "2026-12-10",
-  "notes": "8 MB partition layout. Board support, 410-493 MHz limit, one radio configuration per assignment, fine FSK Doppler tracking, smart satellite selection (direction weights, elevation score, sky plot card), battery and noise history (7 days), low battery protection, station options (incl. local frequency offset), station performance, packet log with CSV download, satellite distance, console log kept in flash, update from GitHub.",
+  "notes": "8 MB partition layout. Board support, 410-493 MHz limit, one radio configuration per assignment, fine FSK Doppler tracking, smart satellite selection (direction weights, elevation score, sky plot card), battery and noise history (7 days), low battery protection, battery calibration, station options (incl. local frequency offset), station performance, packet log with CSV download, satellite distance, console log kept in flash, update from GitHub.",
   "file": "firmware.bin"
  }
 ]
