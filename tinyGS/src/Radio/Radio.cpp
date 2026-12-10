@@ -55,6 +55,7 @@ void Radio::init()
 {
   Power& power = Power::getInstance();
   power.checkAXP();                                       // check and setup AXP192 and AXP2101 power controller
+  applyFreqOffset();                                      // local value from Station options until the server sends one
   Log::console(PSTR("[SX12xx] Initializing ... "));
   board_t board;
   if (!ConfigManager::getInstance().getBoardConfig(board))
@@ -1019,6 +1020,25 @@ int16_t Radio::remote_freq(char *payload, size_t payload_len)
   return applyModemConfig(previous);
 }
 
+// Frequency offset: the value from the TinyGS server, or the local one from Station options when that is on
+static float serverFreqOffset = 0;
+static bool serverFreqOffsetSet = false;
+
+void Radio::setServerFreqOffset(float hz)
+{
+  serverFreqOffset = hz;
+  serverFreqOffsetSet = true;
+  applyFreqOffset();
+}
+
+void Radio::applyFreqOffset()
+{
+  float hz = Options::localFoff() ? (float)Options::foffHz() : serverFreqOffset;
+  if (Options::localFoff() && serverFreqOffsetSet)
+    Log::console(PSTR("Using the frequency offset from Station options: %d Hz (server: %.0f Hz)"), Options::foffHz(), serverFreqOffset);
+  status.modeminfo.freqOffset = hz;
+}
+
 int16_t Radio::remoteSetFreqOffset(char *payload, size_t payload_len)
 {
   StaticJsonDocument<96> doc;
@@ -1027,7 +1047,7 @@ int16_t Radio::remoteSetFreqOffset(char *payload, size_t payload_len)
   if (doc.size()==1) {
     float frequency_offset = doc[0];
     Log::console(PSTR("Set Frequency OffSet to %.3f Hz"), frequency_offset);
-    status.modeminfo.freqOffset = frequency_offset ;
+    setServerFreqOffset(frequency_offset);
     return 0;
   }
 
@@ -1035,7 +1055,7 @@ int16_t Radio::remoteSetFreqOffset(char *payload, size_t payload_len)
   if (doc.size()==0) {
      float frequency_offset = _atof(payload, payload_len);
     Log::console(PSTR("Set Frequency OffSet to %.3f Hz"), frequency_offset);
-    status.modeminfo.freqOffset = frequency_offset ;
+    setServerFreqOffset(frequency_offset);
     return 0;
   } 
 
@@ -1045,7 +1065,7 @@ int16_t Radio::remoteSetFreqOffset(char *payload, size_t payload_len)
     status.tle.freqTol =  doc[1];
     status.tle.refresh =  doc[2];
     Log::console(PSTR("Set Frequency OffSet to %.3f Hz  Tol: %d Hz Refresh: %d ms"), frequency_offset,status.tle.freqTol,status.tle.refresh);
-    status.modeminfo.freqOffset = frequency_offset ;
+    setServerFreqOffset(frequency_offset);
     return 0;
   }
 

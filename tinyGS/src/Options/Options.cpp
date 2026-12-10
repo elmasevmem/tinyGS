@@ -30,6 +30,8 @@ void Options::load()
     p.getBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
   v.fullEl = p.getChar("fullel", d.fullEl);
   v.minEl = p.getChar("minel", d.minEl);
+  v.localFoff = p.getBool("foffon", d.localFoff);
+  v.foffHz = p.getShort("foffhz", d.foffHz);
   p.end();
 }
 
@@ -49,6 +51,8 @@ void Options::save(const Values& nv)
     p.putBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
     p.putChar("fullel", v.fullEl);
     p.putChar("minel", v.minEl);
+    p.putBool("foffon", v.localFoff);
+    p.putShort("foffhz", v.foffHz);
     p.remove("maskfrom");
     p.remove("maskto");
     p.remove("maskelo");
@@ -59,6 +63,10 @@ void Options::save(const Values& nv)
                v.batteryProtect ? "on" : "off", v.cpu80 ? 80 : 240, v.wifiMaxSave ? "max" : "default",
                v.longFskNoCrc ? "sent without CRC error mark" : "CRC checked", v.fineFskDoppler ? "fine" : "default",
                v.crcFix1Bit ? "on" : "off");
+  if (v.localFoff)
+    Log::console(PSTR("Frequency offset: %d Hz from Station options (the value from the TinyGS server is ignored)"), v.foffHz);
+  else
+    Log::console(PSTR("Frequency offset: from the TinyGS server"));
   if (v.horizonMask)
     Log::console(PSTR("Smart satellite selection: sky N %u NE %u E %u SE %u S %u SW %u W %u NW %u %%, all directions full from %d deg, nothing below %d deg"),
                  v.dirWeight[0], v.dirWeight[1], v.dirWeight[2], v.dirWeight[3], v.dirWeight[4], v.dirWeight[5],
@@ -93,6 +101,8 @@ bool Options::wifiMaxSave()    { return get().wifiMaxSave; }
 bool Options::longFskNoCrc()   { return get().longFskNoCrc; }
 bool Options::fineFskDoppler() { return get().fineFskDoppler; }
 bool Options::crcFix1Bit()     { return get().crcFix1Bit; }
+bool Options::localFoff()      { return get().localFoff; }
+int  Options::foffHz()         { return get().foffHz; }
 
 const char* const Options::DIR_NAMES[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
 

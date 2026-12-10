@@ -751,7 +751,10 @@ void ConfigManager::handleOptions()
     }
     if (server.hasArg("fullel")) v.fullEl = constrain(server.arg("fullel").toInt(), 15, 90);
     if (server.hasArg("minel")) v.minEl = constrain(server.arg("minel").toInt(), 0, 30);
+    v.localFoff = server.hasArg("foffon");
+    if (server.hasArg("foffhz")) v.foffHz = constrain(server.arg("foffhz").toInt(), -20000, 20000);
     Options::save(v);
+    Radio::applyFreqOffset();   // used from the next radio configuration (next assignment, or FSK Doppler retune)
     if (WiFi.isConnected())
       Options::apply();
     saved = true;
@@ -799,6 +802,10 @@ void ConfigManager::handleOptions()
     s += F("<br>All directions count as open from <input class='mi' type='number' name='fullel' min='15' max='90' value='");
     s += String(o.fullEl) + F("'>&deg; elevation (rising over the 15&deg; below it), nothing counts below <input class='mi' type='number' name='minel' min='0' max='30' value='");
     s += String(o.minEl) + F("'>&deg;.</div>");
+    s += String(F("<label><input type='checkbox' name='foffon' value='1'")) + (o.localFoff ? " checked" : "") + F("> Local frequency offset</label>");
+    s += F("<div class='h'>Corrects this board's crystal error: the radio listens at the satellite frequency plus this offset (plus Doppler). The TinyGS server sends a value for the station when it connects (now in use: ");
+    s += String(status.modeminfo.freqOffset, 0) + F(" Hz); when this is on, <input class='mi' style='width:5em !important' type='number' name='foffhz' min='-20000' max='20000' value='");
+    s += String(o.foffHz) + F("'> Hz is used instead. Find it by comparing LoRa packets with other stations: (frequency error + Doppler) should match theirs. Applied from the next satellite assignment.</div>");
   }
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
   s += F("<div class='opt' style='font-size:0.85em;color:#555;margin-top:10px;'>Compare the battery history chart on the dashboard before and after a change to see how long the battery lasts.</div>");

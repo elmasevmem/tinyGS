@@ -25,6 +25,10 @@ namespace Options {
     uint8_t dirWeight[8] = {85, 50, 35, 10, 5, 5, 10, 100};
     int8_t  fullEl = 90;
     int8_t  minEl = 3;
+    // Frequency offset: the TinyGS server sends one for the station (MQTT "foff"); when localFoff is on,
+    // foffHz is used instead (crystal error of this board, measured by comparing packets with other stations)
+    bool    localFoff = false;
+    int16_t foffHz = 0;
   };
 
   void load();
@@ -38,6 +42,8 @@ namespace Options {
   bool longFskNoCrc();
   bool fineFskDoppler();
   bool crcFix1Bit();
+  bool localFoff();
+  int foffHz();
 
   // sky weight 0..1 for a satellite at az/el (see Values); inView = weight of 50 % or more
   float skyWeight(float az, float el);
