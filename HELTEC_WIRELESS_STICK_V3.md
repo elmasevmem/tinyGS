@@ -58,8 +58,8 @@ Bundan sonraki güncellemeler web arayüzünden: **Update from GitHub** (bu kart
 | Long FSK packets without CRC error mark | açık | SX1262 de 65 bayt üstü paketlerde CRC kontrol ediyor; bu ayar burada da geçerli |
 | Fine Doppler tracking for FSK | açık | |
 | Smart satellite selection | açık | eski "Horizon mask"ın yerine geçti |
-| Yön katsayıları (%) | **K 100, KD 100, D 70, GD 20, G 10, GB 30, B 80, KB 100** | Pencere kuzeye bakıyor, batı açık, güney bina |
-| Her yön tam sayılır | **45°** üstü (30–45° arası kademeli) | |
+| Yön katsayıları (%) | **K 85, KD 50, D 35, GD 10, G 5, GB 5, B 10, KB 100** | 10 günlük paketlerden ölçüldü (kuzeye bakan pencere); firmware'in varsayılanı, girmen gerekmez |
+| Her yön tam sayılır | **90°** (kapalı) | Tepede de bina var; varsayılan |
 | Hiç sayılmaz | **3°** altı | |
 
 Anten yeri değişirse maskeyi de yeniden düşünmek gerekir.
