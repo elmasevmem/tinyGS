@@ -453,7 +453,9 @@ void displayUpdate()
 bool displayAutoOffEnabled()
 {
 #if CONFIG_IDF_TARGET_ESP32S3
-  return ConfigManager::getInstance().getBoard() == LIGHTTRACKER_PLUS_V1;   // battery powered board
+  uint8_t b = ConfigManager::getInstance().getBoard();
+  return b == LIGHTTRACKER_PLUS_V1      // battery powered board
+      || b == HELTEC_WSTICK_V3;         // OLED: avoids burn-in of the always shown pages
 #else
   return false;
 #endif
