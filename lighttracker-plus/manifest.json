@@ -8,7 +8,7 @@
    "notes": "8 MB partition layout. Board support, 410-493 MHz limit, one radio configuration per assignment, fine FSK Doppler tracking, smart satellite selection (direction weights, elevation score, sky plot card), battery and noise history (7 days), low battery protection, station options (incl. local frequency offset), station performance, packet log with CSV download, satellite distance, console log kept in flash, update from GitHub.",
    "file": "firmware.bin",
    "size": 1717152,
-   "sha256": "069357bb168f7c46bdf80ac5d684dd8ae0dd5ec08d84c96335d2f3f116a3416a"
+   "sha256": "75ace119ad72f3d2e073528575941eb66b07500de928ccad66a5fdc573b044f9"
   }
  ]
 }
