@@ -624,7 +624,9 @@ static void forgetRejected(const char* sat)
 static bool rejectedTle(const RejectedAssignment& r, uint8_t* tle)
 {
   StaticJsonDocument<768> doc;
-  if (deserializeJson(doc, r.payload, r.len) != DeserializationError::Ok)
+  uint8_t copy[sizeof(r.payload)];   // parsing changes its input (zero-copy); keep the stored payload intact
+  memcpy(copy, r.payload, r.len);
+  if (deserializeJson(doc, copy, r.len) != DeserializationError::Ok)
     return false;
   const char* b64 = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
   size_t outLen = 0;
@@ -683,7 +685,9 @@ void MQTT_Client::selectionJson(String& out)
     if (r.at == 0 || millis() - r.at > REJECTED_MAX_AGE_MS)
       continue;
     StaticJsonDocument<768> doc;
-    if (deserializeJson(doc, r.payload, r.len) != DeserializationError::Ok)
+    uint8_t copy[sizeof(r.payload)];   // parsing changes its input (zero-copy); keep the stored payload intact
+    memcpy(copy, r.payload, r.len);
+    if (deserializeJson(doc, copy, r.len) != DeserializationError::Ok)
       continue;
     uint8_t tle[64] = {0};
     rejectedTle(r, tle);
@@ -902,6 +906,12 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
 
   if (!strcmp(command, commandBegine))
   {
+    // deserializeJson() parses a writable buffer in place (zero-copy) and changes it, so keep the payload as
+    // received for rememberRejected()
+    static uint8_t original[sizeof(rejected[0].payload)];
+    bool originalKept = length <= sizeof(original);
+    if (originalKept)
+      memcpy(original, payload, length);
     StaticJsonDocument<768> doc;
     DeserializationError error = deserializeJson(doc, payload, length);
 
@@ -963,7 +973,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       }
       else
       {
-        rememberRejected(newSat, payload, length);
+        if (originalKept)
+          rememberRejected(newSat, original, length);
         static char lastSkipped[25] = "";
         static uint32_t lastSkipLog = 0;
         if (strncmp(lastSkipped, newSat, sizeof(lastSkipped) - 1) != 0 || millis() - lastSkipLog > 5 * 60 * 1000)
