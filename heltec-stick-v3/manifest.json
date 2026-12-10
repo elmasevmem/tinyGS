@@ -3,12 +3,12 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3 (test)",
-   "commit": "bfee89b",
-   "date": "2026-12-09",
-   "notes": "Everything from the LightTracker Plus build (smart satellite selection, fine FSK Doppler, packet log, console log, station performance, update from GitHub) for the Heltec Wireless Stick V3, board template HELTEC LORA32 V3. No 410 MHz limit (SX1262). Battery reading not yet added. Updates from the TinyGS server are off.",
+   "commit": "0633353",
+   "date": "2026-12-10",
+   "notes": "Everything from the LightTracker Plus build (smart satellite selection, fine FSK Doppler, packet log, console log, station performance, update from GitHub) for the Heltec Wireless Stick V3, board template 433MHz HELTEC Wireless Stick V3 SX1262 (64x32 OLED) with compact 64x32 display pages. No 410 MHz limit (SX1262). Battery reading not yet added. Updates from the TinyGS server are off.",
    "file": "firmware.bin",
-   "size": 1716416,
-   "sha256": "71547f552d198b469bf61dca347bafd663054f725a45ff043e3a3f80e308a464"
+   "size": 1719216,
+   "sha256": "11c4b671313abfde1b48e7db30aee7ab66d42f09a371ecec23ebfec207ab5c83"
   }
  ]
 }
