@@ -619,6 +619,90 @@ static bool rejectedTle(const RejectedAssignment& r, uint8_t* tle)
   return b64 && strlen(b64) <= 84 && mbedtls_base64_decode(tle, 64, &outLen, (const unsigned char*)b64, strlen(b64)) == 0;
 }
 
+// One satellite for the "Satellite selection" card: position now, rest of the pass (path, minutes, score)
+static void selectionEntry(String& out, const char* sat, const char* mode, float freq, const uint8_t* tle, int ageS,
+                           int* leftOut = nullptr, float* scoreOut = nullptr)
+{
+  int16_t path[16][2];
+  int n = 0;
+  float score = 0;
+  int left = Radio::minutesInView(tle, 15, &score, path, &n);
+  double az = 0, el = 0;
+  bool pos = Radio::positionNow(tle, az, el);
+  if (leftOut) *leftOut = left;
+  if (scoreOut) *scoreOut = score;
+  String name = sat;
+  name.replace("\\", "\\\\");
+  name.replace("\"", "\\\"");
+  char buf[160];
+  snprintf(buf, sizeof(buf), "{\"sat\":\"%s\",\"mode\":\"%s\",\"freq\":%.4f,\"age\":%d,\"pos\":%d,\"az\":%.0f,\"el\":%.1f,\"w\":%.0f,\"left\":%d,\"score\":%.2f,\"path\":[",
+           name.c_str(), mode, freq, ageS, pos ? 1 : 0, az, el, pos ? Options::skyWeight(az, el) * 100 : 0, left, score);
+  out += buf;
+  for (int i = 0; i < n; i++) {
+    snprintf(buf, sizeof(buf), "%s[%d,%d]", i ? "," : "", path[i][0], path[i][1]);
+    out += buf;
+  }
+  out += "]";
+}
+
+// JSON for the dashboard card: the satellite listened to and the turned-down assignments kept in memory
+void MQTT_Client::selectionJson(String& out)
+{
+  out = "{\"on\":";
+  out += Options::get().horizonMask ? "1" : "0";
+  out += ",\"cur\":";
+  int curLeft = 0;
+  float curScore = 0;
+  bool curKnown = status.modeminfo.tle[0] != 0;
+  if (status.modeminfo.satellite[0] && strcmp(status.modeminfo.satellite, "Waiting") != 0) {
+    selectionEntry(out, status.modeminfo.satellite, status.modeminfo.modem_mode, status.modeminfo.frequency,
+                   status.modeminfo.tle, -1, &curLeft, &curScore);
+    out += "}";
+  } else
+    out += "null";
+  out += ",\"list\":[";
+  bool first = true;
+  int bestI = -1;
+  float bestScore = 0;
+  String items[8];
+  bool take[8] = {false};
+  for (int i = 0; i < 8; i++) {
+    RejectedAssignment& r = rejected[i];
+    if (r.at == 0 || millis() - r.at > REJECTED_MAX_AGE_MS)
+      continue;
+    StaticJsonDocument<768> doc;
+    if (deserializeJson(doc, r.payload, r.len) != DeserializationError::Ok)
+      continue;
+    uint8_t tle[64] = {0};
+    rejectedTle(r, tle);
+    int left = 0;
+    float score = 0;
+    selectionEntry(items[i], r.sat, doc["mode"] | "", doc["freq"] | 0.0f, tle, (millis() - r.at) / 1000, &left, &score);
+    take[i] = left > 0 && (!curKnown || betterPass(curLeft, curScore, left, score));
+    if (left > 0 && score > bestScore) { bestScore = score; bestI = i; }
+  }
+  for (int i = 0; i < 8; i++) {
+    if (!items[i].length())
+      continue;
+    out += first ? "" : ",";
+    first = false;
+    out += items[i];
+    out += ",\"next\":";
+    out += (i == bestI) ? (take[i] ? "2" : "1") : "0";   // 1: first to be taken up again, 2: will be taken up now
+    out += "}";
+  }
+  out += "],\"dw\":[";
+  for (int i = 0; i < 8; i++) {
+    out += i ? "," : "";
+    out += String(Options::get().dirWeight[i]);
+  }
+  out += "],\"minel\":";
+  out += String(Options::get().minEl);
+  out += ",\"fullel\":";
+  out += String(Options::get().fullEl);
+  out += "}";
+}
+
 void MQTT_Client::retakeRejected()
 {
   static uint32_t lastCheck = 0;

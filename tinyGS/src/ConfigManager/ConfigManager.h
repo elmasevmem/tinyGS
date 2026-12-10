@@ -61,6 +61,7 @@ constexpr auto REFRESH_CONSOLE_URL = "/cs";
 constexpr auto REFRESH_WORLDMAP_URL = "/wm";
 constexpr auto BATTERY_URL = "/bat";
 constexpr auto PERF_URL = "/perf";
+constexpr auto SELECTION_URL = "/sel";
 constexpr auto OPTIONS_URL = "/options";
 constexpr auto GITHUB_UPDATE_URL = "/ghupdate";
 constexpr auto PACKETS_CSV_URL = "/packets.csv";
@@ -312,6 +313,7 @@ private:
   void handleRefreshWorldmap();
   void handleBatteryHistory();
   void handlePerf();
+  void handleSelection();
   void handleOptions();
   void handleGithubUpdate();
   void handlePacketsCsv();
