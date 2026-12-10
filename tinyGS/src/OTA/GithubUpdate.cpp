@@ -99,6 +99,29 @@ static bool fetch(const String& url, bool api, String& body, String& error)
 using namespace GithubUpdate;
 static bool checkInner(String& error);
 
+// Commit of the builds branch now (GitHub API, a 40 character answer). raw.githubusercontent.com serves a file
+// under a commit's URL unchanged for ever, so it is never an older cached copy as the branch URL can be.
+static String buildsCommit()
+{
+  WiFiClientSecure client;
+  client.useBuiltinCACertBundle();
+  HTTPClient http;
+  http.setTimeout(10000);
+  String sha;
+  if (http.begin(client, "https://api.github.com/repos/elmasevmem/tinyGS/commits/builds")) {
+    http.addHeader("Accept", "application/vnd.github.sha");
+    if (http.GET() == HTTP_CODE_OK) {
+      sha = http.getString();
+      sha.trim();
+    }
+    http.end();
+  }
+  client.stop();
+  for (size_t i = 0; i < sha.length(); i++)
+    if (!isxdigit((unsigned char)sha[i])) return "";
+  return sha.length() == 40 ? sha : "";
+}
+
 // both run at full CPU speed without WiFi power saving (TLS at 80 MHz with maximum power saving is slow); the
 // Station options are restored afterwards, and an update restarts the station with them
 bool GithubUpdate::check(String& error)
@@ -204,12 +227,19 @@ void GithubUpdate::loop()
     }
     service();
   });
-  // up to 4 tries: the API (newest file) and raw.githubusercontent.com in turn. Each try has its own TLS client,
-  // closed before the next one (two open TLS clients do not fit in memory: the second was refused).
+  // Up to 4 tries: raw.githubusercontent.com and the API in turn. Downloads from the API stalled at 80-90 %
+  // three times while raw.githubusercontent.com finished, so raw goes first, under the builds commit's URL
+  // (never an old cached copy); without that commit the API (newest file) goes first. Each try has its own
+  // TLS client, closed before the next one.
+  String sha = buildsCommit();
+  String rawUrl = sha.length() ? "https://raw.githubusercontent.com/elmasevmem/tinyGS/" + sha + "/" GITHUB_BUILD_DIR "/" + b.file
+                               : String(BASE_URL) + b.file;
+  if (sha.length())
+    ul("Update from GitHub: builds commit %s", sha.substring(0, 7).c_str());
   t_httpUpdate_return ret = HTTP_UPDATE_FAILED;
   for (int attempt = 0; attempt < 4 && ret != HTTP_UPDATE_OK; attempt++)
   {
-    bool api = attempt % 2 == 0;
+    bool api = (attempt % 2 == 0) != (sha.length() > 0);
     if (attempt)
     {
       // a stalled download was followed by refused connections for several seconds: wait longer each time
@@ -226,7 +256,7 @@ void GithubUpdate::loop()
       ret = httpUpdate.update(client, String(API_URL) + b.file + API_REF, "",
                               [](HTTPClient* h) { h->addHeader("Accept", "application/vnd.github.raw"); });
     else
-      ret = httpUpdate.update(client, String(BASE_URL) + b.file);
+      ret = httpUpdate.update(client, rawUrl);
     if (ret == HTTP_UPDATE_FAILED)
       ul("Update from GitHub: download from %s failed (%s; WiFi %s, RSSI %d dBm, free memory %u bytes, largest block %u)",
                    api ? "the GitHub API" : "raw.githubusercontent.com", httpUpdate.getLastErrorString().c_str(),
