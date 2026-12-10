@@ -6,6 +6,7 @@
 #include "../Radio/Radio.h"
 #include "../ConfigManager/ConfigManager.h"
 #include "PacketLog.h"
+#include "../Logger/Logger.h"
 
 extern Status status;
 
@@ -72,6 +73,11 @@ namespace {
       noiseLog.rewrite(noiseCount, noiseAll);
     }
     if (noiseCount) lastPointT = noise[noiseCount - 1].t;
+    if (noiseCount)
+      Log::console(PSTR("Noise floor history: %u points loaded (%.1f days)"), (unsigned)noiseCount,
+                   (noise[noiseCount - 1].t - noise[0].t) / 86400.0f);
+    else
+      Log::console(PSTR("Noise floor history: none saved"));
     File f = LittleFS.open(STATS_FILE, "r");
     if (f) {
       uint32_t m = 0; uint16_t np = 0, nd = 0;
@@ -147,11 +153,16 @@ void Stats::update()
 
   time_t now = time(NULL);
   if (!clockOk(now)) return;
-  if (lastPointT != 0 && (uint32_t)now < lastPointT) {   // clock went backwards
-    noiseHead = noiseCount = 0;
+  if (lastPointT != 0 && (uint32_t)now < lastPointT) {
+    // The clock is behind the last point. After a software restart (an update) it runs from the RTC until NTP
+    // corrects it and can be minutes behind: that used to drop the whole history. Wait for the clock to catch up;
+    // only when it is more than a day behind (a wrong time was saved) are the points "in the future" dropped.
+    if (lastPointT - (uint32_t)now < 86400) return;
+    while (noiseCount && noise[(noiseHead + noiseCount - 1) % NOISE_LEN].t > (uint32_t)now) noiseCount--;
     noiseUnsaved = 0;
     noiseNeedRewrite = true;
-    lastPointT = 0;
+    lastPointT = noiseCount ? noise[(noiseHead + noiseCount - 1) % NOISE_LEN].t : 0;
+    saveNoise();
   }
   if (lastPointT != 0 && (uint32_t)now - lastPointT < NOISE_INTERVAL_S) return;
   if (noiseSamples < 3 && lastPointT != 0) return;       // average at least 3 samples

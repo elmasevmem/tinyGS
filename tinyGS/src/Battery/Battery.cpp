@@ -117,8 +117,11 @@ namespace {
     if (now < 1600000000) return;                // clock not synced yet
     if (histCount > 0) {
       uint32_t last = hist[(histHead + histCount - 1) % HIST_LEN].t;
-      if ((uint32_t)now < last) {                // clock went backwards: drop the history
-        histHead = histCount = 0;
+      if ((uint32_t)now < last) {
+        // clock behind the last point (after a restart it can be minutes behind until NTP corrects it):
+        // wait; more than a day behind (a wrong time was saved): drop only the points "in the future"
+        if (last - (uint32_t)now < 86400) return;
+        while (histCount && hist[(histHead + histCount - 1) % HIST_LEN].t > (uint32_t)now) histCount--;
         unsaved = 0;
         needRewrite = true;
       } else if ((uint32_t)now - last < HIST_INTERVAL_S) {
