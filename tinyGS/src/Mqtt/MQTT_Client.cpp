@@ -624,8 +624,8 @@ static void forgetRejected(const char* sat)
 static bool rejectedTle(const RejectedAssignment& r, uint8_t* tle)
 {
   StaticJsonDocument<768> doc;
-  uint8_t copy[sizeof(r.payload)];   // parsing changes its input (zero-copy); keep the stored payload intact
-  memcpy(copy, r.payload, r.len);
+  static uint8_t copy[sizeof(r.payload)];   // parsing changes its input (zero-copy); keep the stored payload intact.
+  memcpy(copy, r.payload, r.len);           // static: the loop task's stack is small (8 KB)
   if (deserializeJson(doc, copy, r.len) != DeserializationError::Ok)
     return false;
   const char* b64 = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
@@ -685,8 +685,8 @@ void MQTT_Client::selectionJson(String& out)
     if (r.at == 0 || millis() - r.at > REJECTED_MAX_AGE_MS)
       continue;
     StaticJsonDocument<768> doc;
-    uint8_t copy[sizeof(r.payload)];   // parsing changes its input (zero-copy); keep the stored payload intact
-    memcpy(copy, r.payload, r.len);
+    static uint8_t copy[sizeof(r.payload)];   // parsing changes its input (zero-copy); not on the small loop stack
+    memcpy(copy, r.payload, r.len);           // (rejectedTle() below has its own buffer)
     if (deserializeJson(doc, copy, r.len) != DeserializationError::Ok)
       continue;
     uint8_t tle[64] = {0};

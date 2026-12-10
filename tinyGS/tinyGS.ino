@@ -108,6 +108,7 @@ const char* ntpServer = "time.cloudflare.com";
 Status status;
 
 void printControls();
+void logResetReason();
 void switchTestmode();
 void checkButton();
 void setupNTP ();
@@ -181,6 +182,7 @@ void setup()
   }
   
   printControls();
+  logResetReason();
 }
 
 bool mqttAutoconf () {
@@ -278,6 +280,16 @@ unsigned long lastTleRefresh = millis();
 
 void loop() {  
     configManager.doLoop ();
+  {
+    // log when the loop task's stack has come close to full (a stack overflow restarts the board)
+    static uint32_t lowest = UINT32_MAX;
+    uint32_t left = uxTaskGetStackHighWaterMark(NULL);
+    if (left < lowest && left < 2048)
+    {
+      lowest = left;
+      Log::console(PSTR("Loop task stack: only %u bytes were left at the fullest so far"), (unsigned)left);
+    }
+  }
     if (configManager.isFailSafeActive ())
   {
     static bool updateAttepted = false;
@@ -480,4 +492,25 @@ void printControls()
   Log::console (PSTR ("!w - ask for weblogin link"));
   Log::console (PSTR ("!o - get OTP code"));
   Log::console (PSTR ("------------------------------------"));
+}
+// Why the board restarted last time: a crash (panic, watchdog) is otherwise not visible in the console log
+void logResetReason()
+{
+  esp_reset_reason_t r = esp_reset_reason();
+  const char* why;
+  switch (r)
+  {
+    case ESP_RST_POWERON:   why = "power on"; break;
+    case ESP_RST_EXT:       why = "reset pin"; break;
+    case ESP_RST_SW:        why = "restart by the firmware (update, reboot command)"; break;
+    case ESP_RST_PANIC:     why = "CRASH (exception or panic)"; break;
+    case ESP_RST_INT_WDT:   why = "CRASH (interrupt watchdog)"; break;
+    case ESP_RST_TASK_WDT:  why = "CRASH (task watchdog)"; break;
+    case ESP_RST_WDT:       why = "CRASH (other watchdog)"; break;
+    case ESP_RST_DEEPSLEEP: why = "wake from deep sleep"; break;
+    case ESP_RST_BROWNOUT:  why = "BROWNOUT (supply voltage dropped)"; break;
+    case ESP_RST_SDIO:      why = "SDIO"; break;
+    default:                why = "unknown"; break;
+  }
+  Log::console(PSTR("Last restart: %s (reason %d)"), why, (int)r);
 }
