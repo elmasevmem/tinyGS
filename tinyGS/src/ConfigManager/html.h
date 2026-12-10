@@ -87,6 +87,7 @@ function clBeep(ok){if(!snd||!ac)return;try{if(ac.state!='running')ac.resume();v
 function clSndInit(){var on=false;try{on=localStorage.getItem('tgsSnd')=='1';}catch(e){}var c=document.getElementById('snd');if(c)c.checked=on;snd=on;
  var u=function(){if(snd)clAc();};document.addEventListener('click',u);document.addEventListener('touchstart',u);}
 function clC(l){var m=l.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d |^\(\+\d+s\) /,'');
+ if(/^Station options saved/.test(m))return '';
  if(/CRC error|Error CRC|ERROR|CRASH|BROWNOUT|Unable to|[Ff]ailed|not switching to|turned down/.test(m))return 'cr';
  if(/^CRC fixed/.test(m))return 'ct';
  var rc=m.match(/Received CRC: (\w+) Calculated CRC: (\w+)/);if(rc)return rc[1]==rc[2]?'cg':'cr';
