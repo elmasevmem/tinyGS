@@ -774,6 +774,7 @@ void ConfigManager::handleOptions()
     v.fineFskDoppler = server.hasArg("finedop");
     v.crcFix1Bit = server.hasArg("crcfix1");
     v.horizonMask = server.hasArg("mask");
+    v.ignoreServerReset = server.hasArg("noreset");
     for (int i = 0; i < 8; i++)
     {
       String k = String("dw") + i;
@@ -852,6 +853,8 @@ void ConfigManager::handleOptions()
   s += F("<div class='h'>Retunes the radio when the Doppler shift has moved 300 Hz instead of 1200 Hz, and recomputes it every second instead of every 4 s. FSK at 9.6 kbps is sensitive to a few hundred Hz of offset; LoRa satellites are not affected. The radio is retuned more often during a pass (a few ms each).</div>");
   s += String(F("<label><input type='checkbox' name='crcfix1' value='1'")) + (Options::crcFix1Bit() ? " checked" : "") + F("> Correct a single wrong bit (software CRC)</label>");
   s += F("<div class='h'>When the software CRC check fails on a packet of up to 128 bytes, every bit is flipped in turn; if exactly one flip makes the CRC match, the packet is corrected and sent as good. A 16 bit CRC finds a single wrong bit reliably; a packet with more wrong bits is wrongly \"corrected\" about 1 time in 100. Corrected packets are logged and marked in the packet log (crc_fixed_1bit).</div>");
+  s += String(F("<label><input type='checkbox' name='noreset' value='1'")) + (Options::ignoreServerReset() ? " checked" : "") + F("> Ignore reset commands from the TinyGS server</label>");
+  s += F("<div class='h'>The TinyGS server can restart the station with an MQTT reset command, for example when the station stays on a satellite other than the one it assigned. Off (default): a reset command is followed, except within 3 min after the smart satellite selection kept the current pass instead of switching (that reset would only throw away the pass). On: no reset command is followed. Each one is written to the console log either way. The station still restarts itself after a crash or a freeze (watchdog) and after a long loss of the MQTT connection, but a station that is stuck while its connection works is no longer restarted from the server: use Restart on the main page.</div>");
   {
     const Options::Values& o = Options::get();
     s += String(F("<label><input type='checkbox' name='mask' value='1'")) + (o.horizonMask ? " checked" : "") + F("> Smart satellite selection</label>");

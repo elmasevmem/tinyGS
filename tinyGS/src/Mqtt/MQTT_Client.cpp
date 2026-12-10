@@ -871,14 +871,27 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     // The server sends this to a station that stays on a satellite other than the one it assigned, shortly
     // after the smart selection kept the current pass: such a reset only throws away the pass being received
     // (seen twice, 20 and 40 s after "Keeping ..."). Within 3 min of that it is logged and not followed;
-    // any other reset command is followed.
+    // any other reset command is followed. With "Ignore reset commands" (Station options) none is followed.
+    // Each line says what the station was doing, so the log shows what the server may have reacted to.
+    char ctx[140];
+    if (lastKeepMs)
+      snprintf(ctx, sizeof(ctx), "on %s; last kept a pass %lu s ago (%s instead of %s)", status.modeminfo.satellite,
+               (unsigned long)((millis() - lastKeepMs) / 1000), lastKeptSat, lastNotTakenSat);
+    else
+      snprintf(ctx, sizeof(ctx), "on %s; no pass kept against an assignment since the start", status.modeminfo.satellite);
+    if (Options::ignoreServerReset())
+    {
+      Log::console(PSTR("Restart requested by the TinyGS server (MQTT reset command%s) not followed: \"Ignore reset commands\" is on in Station options (%s)"),
+                   global ? ", sent to all stations" : "", ctx);
+      return;
+    }
     if (!global && lastKeepMs && millis() - lastKeepMs < 3 * 60 * 1000)
     {
       Log::console(PSTR("Restart requested by the TinyGS server not followed: it came %lu s after the station kept %s instead of switching to %s"),
                    (unsigned long)((millis() - lastKeepMs) / 1000), lastKeptSat, lastNotTakenSat);
       return;
     }
-    Log::console(PSTR("Restart requested by the TinyGS server (MQTT reset command%s)"), global ? ", sent to all stations" : "");
+    Log::console(PSTR("Restart requested by the TinyGS server (MQTT reset command%s; %s)"), global ? ", sent to all stations" : "", ctx);
     delay(50);   // the logger task writes the line before the flush
     setRestartCause(global ? "TinyGS server reset command (all stations)" : "TinyGS server reset command");
     Stats::flush();

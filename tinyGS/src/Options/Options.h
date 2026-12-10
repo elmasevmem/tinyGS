@@ -20,6 +20,8 @@ namespace Options {
     // between; it rises to 100 % from fullEl - 15 deg up to fullEl (above obstacles); below minEl it is 0.
     // While the current pass scores well, assignments to other satellites are ignored (see MQTT_Client).
     bool  horizonMask = true;
+    // MQTT "reset" commands from the TinyGS server are logged and never followed (see MQTT_Client)
+    bool  ignoreServerReset = false;
     // defaults from TA8WTF's packets (antenna in a north facing window): packets per satellite-minute in each
     // direction over 10 days, divided by the time satellites spend there
     uint8_t dirWeight[8] = {85, 50, 35, 10, 5, 5, 10, 100};
@@ -45,6 +47,7 @@ namespace Options {
   bool longFskNoCrc();
   bool fineFskDoppler();
   bool crcFix1Bit();
+  bool ignoreServerReset();
   bool localFoff();
   int foffHz();
 

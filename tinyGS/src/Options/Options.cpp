@@ -24,6 +24,7 @@ void Options::load()
   v.fineFskDoppler = p.getBool("finedop", d.fineFskDoppler);
   v.crcFix1Bit = p.getBool("crcfix1", d.crcFix1Bit);
   v.horizonMask = p.getBool("mask", d.horizonMask);
+  v.ignoreServerReset = p.getBool("noreset", d.ignoreServerReset);
   // the earlier open sky sector settings (maskfrom/maskto/maskelo/maskelx) are replaced by the direction
   // weights; until these are saved the defaults apply
   if (p.getBytesLength("dirw") == sizeof(v.dirWeight))
@@ -49,6 +50,7 @@ void Options::save(const Values& nv)
     p.putBool("finedop", v.fineFskDoppler);
     p.putBool("crcfix1", v.crcFix1Bit);
     p.putBool("mask", v.horizonMask);
+    p.putBool("noreset", v.ignoreServerReset);
     p.putBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
     p.putChar("fullel", v.fullEl);
     p.putChar("minel", v.minEl);
@@ -65,6 +67,8 @@ void Options::save(const Values& nv)
                v.batteryProtect ? "on" : "off", v.cpu80 ? 80 : 240, v.wifiMaxSave ? "max" : "default",
                v.longFskNoCrc ? "sent without CRC error mark" : "CRC checked", v.fineFskDoppler ? "fine" : "default",
                v.crcFix1Bit ? "on" : "off");
+  Log::console(PSTR("Reset commands from the TinyGS server: %s"),
+               v.ignoreServerReset ? "never followed (logged only)" : "followed, except within 3 min of keeping a pass against an assignment");
   if (v.localFoff)
     Log::console(PSTR("Frequency offset: %d Hz from Station options (the value from the TinyGS server is ignored)"), v.foffHz);
   else
@@ -117,6 +121,7 @@ bool Options::wifiMaxSave()    { return get().wifiMaxSave; }
 bool Options::longFskNoCrc()   { return get().longFskNoCrc; }
 bool Options::fineFskDoppler() { return get().fineFskDoppler; }
 bool Options::crcFix1Bit()     { return get().crcFix1Bit; }
+bool Options::ignoreServerReset() { return get().ignoreServerReset; }
 bool Options::localFoff()      { return get().localFoff; }
 int  Options::foffHz()         { return get().foffHz; }
 
