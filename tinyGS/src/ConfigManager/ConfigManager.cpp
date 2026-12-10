@@ -881,7 +881,12 @@ void ConfigManager::handleOptions()
     s += String(o.minEl) + F("'>&deg;.</div>");
     s += String(F("<label><input type='checkbox' name='foffon' value='1'")) + (o.localFoff ? " checked" : "") + F("> Local frequency offset</label>");
     s += F("<div class='h'>Corrects this board's crystal error: the radio listens at the satellite frequency plus this offset (plus Doppler). The TinyGS server sends a value for the station when it connects (now in use: ");
-    s += String(status.modeminfo.freqOffset, 0) + F(" Hz); when this is on, <input class='mi' style='width:5em !important' type='number' name='foffhz' min='-20000' max='20000' value='");
+    {
+      float srv = 0;
+      bool known = Radio::serverFreqOffsetKnown(&srv);
+      s += String(status.modeminfo.freqOffset, 0) + F(" Hz; sent by the server since the start: ") + (known ? String(srv, 0) + " Hz" : String("none"));
+    }
+    s += F("); when this is on, <input class='mi' style='width:5em !important' type='number' name='foffhz' min='-20000' max='20000' value='");
     s += String(o.foffHz) + F("'> Hz is used instead. Find it by comparing LoRa packets with other stations: (frequency error + Doppler) should match theirs. Applied from the next satellite assignment.</div>");
   }
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");

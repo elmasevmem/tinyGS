@@ -59,6 +59,7 @@ public:
   // azimuth and elevation (degrees) of a satellite right now, from its tiny TLE (as in the "begine" command)
   void setServerFreqOffset(float hz);   // "foff" from the server
   static void applyFreqOffset();        // server or Station options value into status.modeminfo.freqOffset
+  static bool serverFreqOffsetKnown(float* hz);   // has the server sent a "foff" since the start, and its value
   static bool positionNow(const uint8_t* tle, double& az, double& el);
   // how many of the next minutes (from now, 1-minute steps, at most maxMinutes) the satellite stays inside the
   // horizon mask; 0 when it is not in view now or there is no orbit data

@@ -1032,18 +1032,22 @@ int16_t Radio::remote_freq(char *payload, size_t payload_len)
 static float serverFreqOffset = 0;
 static bool serverFreqOffsetSet = false;
 
+bool Radio::serverFreqOffsetKnown(float* hz) { if (hz) *hz = serverFreqOffset; return serverFreqOffsetSet; }
+
 void Radio::setServerFreqOffset(float hz)
 {
   serverFreqOffset = hz;
   serverFreqOffsetSet = true;
+  if (Options::localFoff())
+    Log::console(PSTR("Frequency offset from the TinyGS server: %.0f Hz (ignored: Station options uses %d Hz)"), hz, Options::foffHz());
+  else
+    Log::console(PSTR("Frequency offset from the TinyGS server: %.0f Hz (used)"), hz);
   applyFreqOffset();
 }
 
 void Radio::applyFreqOffset()
 {
   float hz = Options::localFoff() ? (float)Options::foffHz() : serverFreqOffset;
-  if (Options::localFoff() && serverFreqOffsetSet)
-    Log::console(PSTR("Using the frequency offset from Station options: %d Hz (server: %.0f Hz)"), Options::foffHz(), serverFreqOffset);
   status.modeminfo.freqOffset = hz;
 }
 
@@ -1054,7 +1058,6 @@ int16_t Radio::remoteSetFreqOffset(char *payload, size_t payload_len)
 
   if (doc.size()==1) {
     float frequency_offset = doc[0];
-    Log::console(PSTR("Set Frequency OffSet to %.3f Hz"), frequency_offset);
     setServerFreqOffset(frequency_offset);
     return 0;
   }
@@ -1062,7 +1065,6 @@ int16_t Radio::remoteSetFreqOffset(char *payload, size_t payload_len)
 
   if (doc.size()==0) {
      float frequency_offset = _atof(payload, payload_len);
-    Log::console(PSTR("Set Frequency OffSet to %.3f Hz"), frequency_offset);
     setServerFreqOffset(frequency_offset);
     return 0;
   } 
@@ -1072,7 +1074,7 @@ int16_t Radio::remoteSetFreqOffset(char *payload, size_t payload_len)
     float frequency_offset = doc[0];
     status.tle.freqTol =  doc[1];
     status.tle.refresh =  doc[2];
-    Log::console(PSTR("Set Frequency OffSet to %.3f Hz  Tol: %d Hz Refresh: %d ms"), frequency_offset,status.tle.freqTol,status.tle.refresh);
+    Log::console(PSTR("Doppler settings from the TinyGS server: tolerance %d Hz, refresh %d ms"), status.tle.freqTol, status.tle.refresh);
     setServerFreqOffset(frequency_offset);
     return 0;
   }

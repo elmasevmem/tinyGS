@@ -4,6 +4,7 @@
 #include <WiFi.h>
 #include "../ConfigManager/ConfigManager.h"
 #include "../Logger/Logger.h"
+#include "../Radio/Radio.h"
 
 namespace {
   bool loaded = false;
@@ -70,7 +71,15 @@ void Options::save(const Values& nv)
   Log::console(PSTR("Reset commands from the TinyGS server: %s"),
                v.ignoreServerReset ? "never followed (logged only)" : "followed, except within 3 min of keeping a pass against an assignment");
   if (v.localFoff)
-    Log::console(PSTR("Frequency offset: %d Hz from Station options (the value from the TinyGS server is ignored)"), v.foffHz);
+  {
+    float srv = 0;
+    char sv[48];
+    if (Radio::serverFreqOffsetKnown(&srv))
+      snprintf(sv, sizeof(sv), "%.0f Hz", srv);
+    else
+      snprintf(sv, sizeof(sv), "none received since the start");
+    Log::console(PSTR("Frequency offset: %d Hz from Station options (TinyGS server: %s, ignored)"), v.foffHz, sv);
+  }
   else
     Log::console(PSTR("Frequency offset: from the TinyGS server"));
   if (v.horizonMask)
