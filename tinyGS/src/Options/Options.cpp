@@ -95,6 +95,20 @@ void Options::apply()
   WiFi.setSleep(v.wifiMaxSave ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM);
 }
 
+void Options::boost()
+{
+#if CONFIG_IDF_TARGET_ESP32C3
+  uint32_t fast = 160;
+#else
+  uint32_t fast = 240;
+#endif
+  if (getCpuFrequencyMhz() != fast || v.wifiMaxSave)
+    Log::console(PSTR("Download: CPU %u MHz and WiFi power saving off until it is done"), (unsigned)fast);
+  if (getCpuFrequencyMhz() != fast)
+    setCpuFrequencyMhz(fast);
+  WiFi.setSleep(WIFI_PS_NONE);
+}
+
 bool Options::batteryProtect() { return get().batteryProtect; }
 bool Options::cpu80()          { return get().cpu80; }
 bool Options::wifiMaxSave()    { return get().wifiMaxSave; }
