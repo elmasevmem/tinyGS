@@ -1,4 +1,5 @@
 #include "GithubUpdate.h"
+#include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <HTTPUpdate.h>
@@ -145,8 +146,13 @@ void GithubUpdate::loop()
     bool api = attempt % 2 == 0;
     if (attempt)
     {
-      Log::console(PSTR("Update from GitHub: try %d of 4 (%s) in 3 s"), attempt + 1, api ? "GitHub API" : "raw.githubusercontent.com");
-      delay(3000);
+      // a stalled download was followed by refused connections for several seconds: wait longer each time
+      static const uint16_t WAIT_S[4] = {0, 10, 30, 60};
+      Log::console(PSTR("Update from GitHub: try %d of 4 (%s) in %u s"), attempt + 1, api ? "GitHub API" : "raw.githubusercontent.com", WAIT_S[attempt]);
+      for (uint32_t t0 = millis(); millis() - t0 < WAIT_S[attempt] * 1000UL; )
+        delay(100);
+      if (!WiFi.isConnected())
+        Log::console(PSTR("Update from GitHub: WiFi is not connected"));
     }
     lastPct = -1;
     WiFiClientSecure client;
@@ -157,8 +163,9 @@ void GithubUpdate::loop()
     else
       ret = httpUpdate.update(client, String(BASE_URL) + b.file);
     if (ret == HTTP_UPDATE_FAILED)
-      Log::console(PSTR("Update from GitHub: download from %s failed (%s)"), api ? "the GitHub API" : "raw.githubusercontent.com",
-                   httpUpdate.getLastErrorString().c_str());
+      Log::console(PSTR("Update from GitHub: download from %s failed (%s; WiFi %s, RSSI %d dBm, free memory %u bytes, largest block %u)"),
+                   api ? "the GitHub API" : "raw.githubusercontent.com", httpUpdate.getLastErrorString().c_str(),
+                   WiFi.isConnected() ? "connected" : "not connected", (int)WiFi.RSSI(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
     client.stop();
   }
   if (ret == HTTP_UPDATE_OK) {
