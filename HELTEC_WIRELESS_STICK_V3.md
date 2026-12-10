@@ -66,7 +66,8 @@ Açılışta, AP kipinde ve bağlanırken kısaltılmış ekranlar çıkar. Gün
 
 | Ayar | Değer | Not |
 |---|---|---|
-| Low battery protection | açık | Heltec'te pil ölçümü eklenene kadar etkisiz (aşağıya bak) |
+| Low battery protection | açık | 3.30 V altında uyur, 3.60 V'ta (şarjda) devam eder |
+| Battery calibration | multimetre değeri | Pil takılıyken multimetreyle ölçülen voltajı yaz, çarpan hesaplanır (varsayılan ×4.9) |
 | CPU 80 MHz | açık | |
 | WiFi power saving max | açık | |
 | Long FSK packets without CRC error mark | açık | SX1262 de 65 bayt üstü paketlerde CRC kontrol ediyor; bu ayar burada da geçerli |
@@ -93,7 +94,7 @@ Anten yeri değişirse maskeyi de yeniden düşünmek gerekir.
 | TinyGS sunucusundan otomatik güncelleme | **Kapalı** (resmi firmware bu özellikleri silerdi) |
 | 410–493 MHz sınırı | **Yok**: SX1262 400–410 MHz'i de ayarlayabiliyor; o uydular da gelir (433 sürümünün anten eşleşmesine bağlı olarak) |
 | Radyo beslemesi GPIO21 | Yok (LightTracker'a özgü; Heltec'te GPIO21 OLED reset) |
-| Pil gerilimi, pil geçmişi, düşük pil koruması | **Henüz yok**: Heltec'te pil GPIO1'deki bölücüden, GPIO37 ile açılarak okunuyor; bölme oranı ve GPIO37'nin seviyesi kartın revizyonuna göre değişiyor. Kart gelince multimetreyle ölçüp eklenecek |
+| Pil gerilimi, pil geçmişi, düşük pil koruması | Var: pil GPIO1'deki 390k/100k bölücüden (×4.9) okunuyor, bölücü GPIO37 ile açılıyor; GPIO37'nin LOW mu HIGH mı olacağı ilk ölçümde iki seviye denenerek bulunuyor (log'da yazar). Çarpan Station options'tan multimetre değeriyle ayarlanır. 64×32 ekranda 5. sayfa pil |
 | OLED | Çalışır ama tinyGS 128×64 için çiziyor; 64×32 ekranda kırpılmış görünür. Kartı görünce uyarlanacak |
 
 ## Derleme
