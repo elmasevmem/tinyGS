@@ -900,7 +900,11 @@ void ConfigManager::handleGithubUpdate()
       msg = F("<div class='R'>This install request came from an old page (or the page was reloaded); nothing was installed. Press Install again if you want it.</div>");
     }
     else if (GithubUpdate::schedule(i, server.arg("commit")))
+    {
       installing = true;
+      Log::console(PSTR("Update from GitHub: install of %s requested on the web page by %s"), server.arg("commit").c_str(),
+                   server.client().remoteIP().toString().c_str());
+    }
     else
       msg = F("<div class='R'>The list changed, check for updates again.</div>");
   }

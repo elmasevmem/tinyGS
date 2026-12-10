@@ -121,15 +121,15 @@ void GithubUpdate::loop()
   pendingIndex = -1;
 
   Options::boost();
+  Log::console(PSTR("Update from GitHub: downloading %s (%s), %u bytes. The station restarts when it is done."),
+               b.title.c_str(), b.commit.c_str(), (unsigned)b.size);
   Stats::flush();     // the update restarts the station
   Battery::flush();
   ConsoleLog::flush();
-  Log::console(PSTR("Update from GitHub: downloading %s (%s), %u bytes. The station restarts when it is done."),
-               b.title.c_str(), b.commit.c_str(), (unsigned)b.size);
   WiFiClientSecure client;
   client.useBuiltinCACertBundle();
   httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  httpUpdate.rebootOnUpdate(true);
+  httpUpdate.rebootOnUpdate(false);   // restart below, after the log is saved
   lastPct = -1;
   httpUpdate.onProgress([](int cur, int total) {
     int pct = total > 0 ? (int)((int64_t)cur * 100 / total) : 0;
@@ -146,6 +146,13 @@ void GithubUpdate::loop()
     WiFiClientSecure client2;
     client2.useBuiltinCACertBundle();
     ret = httpUpdate.update(client2, String(BASE_URL) + b.file);
+  }
+  if (ret == HTTP_UPDATE_OK) {
+    Log::console(PSTR("Update from GitHub: %s (%s) installed, restarting"), b.title.c_str(), b.commit.c_str());
+    delay(50);   // the logger task writes the line
+    ConsoleLog::flush();
+    delay(200);
+    ESP.restart();
   }
   if (ret == HTTP_UPDATE_FAILED) {
     lastErr = "(" + String(httpUpdate.getLastError()) + ") " + httpUpdate.getLastErrorString();
