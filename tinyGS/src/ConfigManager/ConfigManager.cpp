@@ -770,7 +770,27 @@ void ConfigManager::handleOptions()
     if (server.hasArg("minel")) v.minEl = constrain(server.arg("minel").toInt(), 0, 30);
     v.localFoff = server.hasArg("foffon");
     if (server.hasArg("foffhz")) v.foffHz = constrain(server.arg("foffhz").toInt(), -20000, 20000);
+    if (Battery::available()) {
+      String mv = server.arg("batv"), fs = server.arg("batf");
+      mv.replace(',', '.');
+      fs.replace(',', '.');
+      float pin = Battery::pinMilliVolts();
+      if (mv.length() && mv.toFloat() > 2.5f && mv.toFloat() < 5.0f && pin > 100) {
+        v.batScale = mv.toFloat() / (pin / 1000.0f);   // multimeter reading / ADC pin voltage
+        Log::console(PSTR("Battery calibration: %.3f V measured, %.0f mV at the ADC pin -> factor %.3f (default %.3f)"),
+                     mv.toFloat(), pin, v.batScale, Battery::defaultScale());
+      } else if (fs.length() && fs.toFloat() >= 1.0f && fs.toFloat() <= 20.0f) {
+        if (fabsf(fs.toFloat() - Battery::scale()) > 0.0005f) {
+          v.batScale = fs.toFloat();
+          Log::console(PSTR("Battery calibration: factor %.3f (default %.3f)"), v.batScale, Battery::defaultScale());
+        }
+      } else if (v.batScale != 0) {
+        v.batScale = 0;
+        Log::console(PSTR("Battery calibration: default factor %.3f"), Battery::defaultScale());
+      }
+    }
     Options::save(v);
+    Battery::remeasure();
     Radio::applyFreqOffset();   // used from the next radio configuration (next assignment, or FSK Doppler retune)
     if (WiFi.isConnected())
       Options::apply();
@@ -794,6 +814,17 @@ void ConfigManager::handleOptions()
   else
   {
     s += String(F("<input type='hidden' name='bp' value='1'>"));
+  }
+  if (Battery::available())
+  {
+    char now[160];
+    snprintf(now, sizeof(now), "Now %.2f V (%.0f mV at the ADC pin &times; %.3f; default factor %.3f).",
+             Battery::voltage(), Battery::pinMilliVolts(), Battery::scale(), Battery::defaultScale());
+    s += F("<label>Battery calibration</label><div class='h'>");
+    s += now;
+    s += F(" Measure the battery with a multimeter and enter the reading here: <input class='mi' style='width:5em !important' type='text' inputmode='decimal' name='batv' placeholder='4.05'> V. The factor is computed from it. Or set the factor directly: <input class='mi' style='width:5em !important' type='text' inputmode='decimal' name='batf' value='");
+    s += String(Battery::scale(), 3);
+    s += F("'> (clear it for the default). Measure while the voltage is steady (not right after plugging USB in or out).</div>");
   }
   s += String(F("<label><input type='checkbox' name='cpu' value='1'")) + (Options::cpu80() ? " checked" : "") + F("> Low power CPU (80 MHz)</label>");
   s += F("<div class='h'>Runs the processor at 80 MHz instead of 240 MHz. Receiving and satellite tracking are not affected; the web pages and the MQTT connection setup are slower.");

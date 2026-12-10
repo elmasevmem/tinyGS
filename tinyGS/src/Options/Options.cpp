@@ -32,6 +32,7 @@ void Options::load()
   v.minEl = p.getChar("minel", d.minEl);
   v.localFoff = p.getBool("foffon", d.localFoff);
   v.foffHz = p.getShort("foffhz", d.foffHz);
+  v.batScale = p.getFloat("batscale", d.batScale);
   p.end();
 }
 
@@ -53,6 +54,7 @@ void Options::save(const Values& nv)
     p.putChar("minel", v.minEl);
     p.putBool("foffon", v.localFoff);
     p.putShort("foffhz", v.foffHz);
+    p.putFloat("batscale", v.batScale);
     p.remove("maskfrom");
     p.remove("maskto");
     p.remove("maskelo");

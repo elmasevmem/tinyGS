@@ -46,7 +46,9 @@ namespace {
   const gpio_num_t WS_VBAT_CTRL  = GPIO_NUM_37;
   const gpio_num_t WS_VEXT       = GPIO_NUM_36;   // OLED power, LOW = on
   const float      WS_VBAT_SCALE = 4.9f;
-  int8_t wsCtrlLevel = -1;                        // GPIO37 level that switches the divider on, -1 = not known yet
+  int8_t wsCtrlLevel = -1;
+  bool   wsDetected = false;
+  float  wsLo = 0, wsHi = 0;   // GPIO1 mV with GPIO37 LOW / HIGH at the first reading                        // GPIO37 level that switches the divider on, -1 = not known yet
 
   RTC_DATA_ATTR bool sleepIsStick = false;        // the board that went to protection sleep was the Wireless Stick
 
@@ -139,6 +141,8 @@ namespace {
   const float curveV[] = { 3.30f, 3.50f, 3.60f, 3.70f, 3.80f, 3.90f, 4.00f, 4.10f, 4.20f };
   const int   curveP[] = { 0,     6,     15,    30,    48,    63,    78,    90,    100   };
 
+  float lastPinMv = 0;
+
   float pinMilliVolts(uint8_t pin)
   {
     uint32_t sum = 0;
@@ -147,7 +151,8 @@ namespace {
       sum += analogReadMilliVolts(pin);   // calibrated ADC reading in mV
       delayMicroseconds(500);
     }
-    return sum / (float)SAMPLES;
+    lastPinMv = sum / (float)SAMPLES;
+    return lastPinMv;
   }
 
   float stickPinMv(int level)
@@ -160,20 +165,29 @@ namespace {
     return mv;
   }
 
+  // battery voltage / ADC pin voltage: Station options value, or the board's default
+  float scaleFor(bool stick)
+  {
+    float f = Options::get().batScale;
+    return (f >= 1.0f && f <= 20.0f) ? f : (stick ? WS_VBAT_SCALE : LT_PLUS_VBAT_SCALE);
+  }
+
   float readVbat(bool stick)
   {
     if (!stick)
-      return pinMilliVolts(LT_PLUS_VBAT_PIN) * LT_PLUS_VBAT_SCALE / 1000.0f;
+      return pinMilliVolts(LT_PLUS_VBAT_PIN) * scaleFor(false) / 1000.0f;
     if (wsCtrlLevel < 0) {
       float lo = stickPinMv(LOW), hi = stickPinMv(HIGH);
       wsCtrlLevel = hi > lo ? HIGH : LOW;
+      wsLo = lo;
+      wsHi = hi;
+      lastPinMv = hi > lo ? hi : lo;
       Serial.printf("Battery (Wireless Stick V3): GPIO1 %.0f mV with GPIO37 LOW, %.0f mV with HIGH; using %s, x%.2f = %.2f V\n",
-                    lo, hi, wsCtrlLevel ? "HIGH" : "LOW", WS_VBAT_SCALE, (hi > lo ? hi : lo) * WS_VBAT_SCALE / 1000.0f);
-      Log::console(PSTR("Battery (Wireless Stick V3): GPIO1 %.0f mV with GPIO37 LOW, %.0f mV with HIGH; using %s, x%.2f = %.2f V"),
-                   lo, hi, wsCtrlLevel ? "HIGH" : "LOW", WS_VBAT_SCALE, (hi > lo ? hi : lo) * WS_VBAT_SCALE / 1000.0f);
-      return (hi > lo ? hi : lo) * WS_VBAT_SCALE / 1000.0f;
+                    lo, hi, wsCtrlLevel ? "HIGH" : "LOW", scaleFor(true), lastPinMv * scaleFor(true) / 1000.0f);
+      wsDetected = true;   // logged by update(): the logger may not run yet during bootCheck()
+      return lastPinMv * scaleFor(true) / 1000.0f;
     }
-    return stickPinMv(wsCtrlLevel) * WS_VBAT_SCALE / 1000.0f;
+    return stickPinMv(wsCtrlLevel) * scaleFor(true) / 1000.0f;
   }
 
   bool isStick()
@@ -210,6 +224,11 @@ void Battery::update()
     return;
 
   float v = readVbat(isStick());
+  if (wsDetected) {
+    wsDetected = false;
+    Log::console(PSTR("Battery (Wireless Stick V3): GPIO1 %.0f mV with GPIO37 LOW, %.0f mV with HIGH; using %s, x %.3f = %.2f V"),
+                 wsLo, wsHi, wsCtrlLevel ? "HIGH" : "LOW", Battery::scale(), v);
+  }
   // smooth small changes, follow big jumps (battery inserted / removed) immediately
   if (!measured || fabsf(v - vbat) > 0.15f * vbat)
     vbat = v;
@@ -345,6 +364,26 @@ bool Battery::historyPoint(size_t i, uint32_t& epoch, uint16_t& mv)
 uint32_t Battery::historyInterval()
 {
   return HIST_INTERVAL_S;
+}
+
+float Battery::defaultScale()
+{
+  return isStick() ? WS_VBAT_SCALE : LT_PLUS_VBAT_SCALE;
+}
+
+float Battery::scale()
+{
+  return scaleFor(isStick());
+}
+
+float Battery::pinMilliVolts()
+{
+  return lastPinMv;
+}
+
+void Battery::remeasure()
+{
+  measured = false;   // update() measures at once and takes the value without smoothing
 }
 
 float Battery::socTemp()
