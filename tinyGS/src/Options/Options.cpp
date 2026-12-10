@@ -22,6 +22,7 @@ void Options::load()
   v.wifiMaxSave = p.getBool("wifimax", d.wifiMaxSave);
   v.longFskNoCrc = p.getBool("fsknocrc", d.longFskNoCrc);
   v.fineFskDoppler = p.getBool("finedop", d.fineFskDoppler);
+  v.crcFix1Bit = p.getBool("crcfix1", d.crcFix1Bit);
   v.horizonMask = p.getBool("mask", d.horizonMask);
   // the earlier open sky sector settings (maskfrom/maskto/maskelo/maskelx) are replaced by the direction
   // weights; until these are saved the defaults apply
@@ -43,6 +44,7 @@ void Options::save(const Values& nv)
     p.putBool("wifimax", v.wifiMaxSave);
     p.putBool("fsknocrc", v.longFskNoCrc);
     p.putBool("finedop", v.fineFskDoppler);
+    p.putBool("crcfix1", v.crcFix1Bit);
     p.putBool("mask", v.horizonMask);
     p.putBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
     p.putChar("fullel", v.fullEl);
@@ -53,9 +55,10 @@ void Options::save(const Values& nv)
     p.remove("maskelx");
     p.end();
   }
-  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s, FSK Doppler %s"),
+  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s, FSK Doppler %s, 1 bit CRC fix %s"),
                v.batteryProtect ? "on" : "off", v.cpu80 ? 80 : 240, v.wifiMaxSave ? "max" : "default",
-               v.longFskNoCrc ? "sent without CRC error mark" : "CRC checked", v.fineFskDoppler ? "fine" : "default");
+               v.longFskNoCrc ? "sent without CRC error mark" : "CRC checked", v.fineFskDoppler ? "fine" : "default",
+               v.crcFix1Bit ? "on" : "off");
   if (v.horizonMask)
     Log::console(PSTR("Smart satellite selection: sky N %u NE %u E %u SE %u S %u SW %u W %u NW %u %%, all directions full from %d deg, nothing below %d deg"),
                  v.dirWeight[0], v.dirWeight[1], v.dirWeight[2], v.dirWeight[3], v.dirWeight[4], v.dirWeight[5],
@@ -89,6 +92,7 @@ bool Options::cpu80()          { return get().cpu80; }
 bool Options::wifiMaxSave()    { return get().wifiMaxSave; }
 bool Options::longFskNoCrc()   { return get().longFskNoCrc; }
 bool Options::fineFskDoppler() { return get().fineFskDoppler; }
+bool Options::crcFix1Bit()     { return get().crcFix1Bit; }
 
 const char* const Options::DIR_NAMES[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
 

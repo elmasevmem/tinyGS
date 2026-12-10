@@ -13,6 +13,7 @@ namespace PacketLog {
     CRC_ERROR = 1,    // CRC check failed (radio or software)
     FILTERED  = 2,    // dropped by the satellite filter, not sent to TinyGS
     NOT_SENT  = 4,    // not sent to TinyGS
+    CRC_FIXED = 8,    // software CRC failed, one wrong bit found and corrected (Station options)
   };
 
   // raw: bytes as read from the radio; data: bytes after decoding (descrambling, AX.25), may be the same
