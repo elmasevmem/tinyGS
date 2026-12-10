@@ -708,7 +708,15 @@ uint8_t Radio::listen()
   if (state == RADIOLIB_ERR_NONE && respLen > 0)
   {
     // read optional data - use async logging to avoid blocking
-    Log::consoleAsync(PSTR("Packet (%u bytes):"), respLen);
+    if (strcmp(status.modeminfo.modem_mode, "LoRa") == 0)
+    {
+      // the radio drops a LoRa packet with a wrong CRC (CRC error line), so one shown here passed it, if it had one
+      int c = radioHal->loraCrcPresent();
+      Log::consoleAsync(PSTR("Packet (%u bytes, %s):"), respLen,
+                        c == 1 ? "CRC ok" : (c == 0 ? "sent without CRC, not checked" : "CRC ok if it has one"));
+    }
+    else
+      Log::consoleAsync(PSTR("Packet (%u bytes):"), respLen);   // FSK: the CRC check follows (Received / Calculated CRC)
     // uint16_t buffSize = respLen * 2 + 1;
     // if (buffSize > 255)
     //   buffSize = 255;

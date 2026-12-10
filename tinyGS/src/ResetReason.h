@@ -1,6 +1,12 @@
 #pragma once
 #include <esp_system.h>
 
+// What made the firmware restart the board (web page, server command, update...): kept in RTC memory through the
+// restart and shown with the reset reason at the next boot. Call right before ESP.restart().
+void setRestartCause(const char* cause);
+// the cause saved before this boot's software restart, "" if none
+const char* restartCause();
+
 // Why the board restarted last time, for the console, the OLED and the dashboard. A crash (panic, watchdog)
 // leaves no line in the console log, so this is the only trace of it.
 inline bool resetWasCrash()

@@ -19,6 +19,8 @@ public:
   virtual int16_t transmit(uint8_t* data, size_t len, uint8_t addr = 0) = 0;
   virtual int16_t sleep() = 0;
   virtual size_t getPacketLength(bool update = true) = 0;
+  // LoRa: did the last received packet carry a CRC (checked by the radio)? 1 yes, 0 no, -1 not known for this chip
+  virtual int loraCrcPresent() = 0;
   virtual int16_t readData(uint8_t* data, size_t len) = 0;
   virtual float getRSSI(bool packet = true, bool skipReceive = false) = 0;
   virtual float getSNR() = 0;
@@ -85,6 +87,8 @@ public:
   {
     return radio->getPacketLength(update);
   }
+
+  int loraCrcPresent();
 
   int16_t readData(uint8_t* data, size_t len)
   {

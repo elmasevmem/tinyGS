@@ -633,3 +633,10 @@ template<> int16_t RadioHal<SX1280>::setRxBoostedGainMode(bool enable) { return 
 // LR1121: supported
 //template<> int16_t RadioHal<LR1121>::setRxBoostedGainMode(bool enable) { return radio->setRxBoostedGainMode(enable); }
 template<> int16_t RadioHal<LR1121>::setRxBoostedGainMode(bool enable) { return RADIOLIB_ERR_NONE; }
+// LoRa header of the last packet: the SX126x reports whether it had a CRC
+template <> int RadioHal<SX1262>::loraCrcPresent() { uint8_t cr = 0; bool c = false; return radio->getLoRaRxHeaderInfo(&cr, &c) == RADIOLIB_ERR_NONE ? (c ? 1 : 0) : -1; }
+template <> int RadioHal<SX1268>::loraCrcPresent() { uint8_t cr = 0; bool c = false; return radio->getLoRaRxHeaderInfo(&cr, &c) == RADIOLIB_ERR_NONE ? (c ? 1 : 0) : -1; }
+template <> int RadioHal<SX1278>::loraCrcPresent() { return -1; }
+template <> int RadioHal<SX1276>::loraCrcPresent() { return -1; }
+template <> int RadioHal<SX1280>::loraCrcPresent() { return -1; }
+template <> int RadioHal<LR1121>::loraCrcPresent() { return -1; }

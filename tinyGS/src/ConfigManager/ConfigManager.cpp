@@ -28,6 +28,8 @@
 #include "../Options/Options.h"
 #include "../Stats/Stats.h"
 #include "../ResetReason.h"
+
+static String htmlEscape(const String& in);
 #include "../Stats/PacketLog.h"
 #include "../Logger/ConsoleLog.h"
 #include "../OTA/GithubUpdate.h"
@@ -215,7 +217,7 @@ void ConfigManager::handleRoot()
   s += "<button onclick=\"window.location.href='" + String(OPTIONS_URL) + "';\">Station options</button><br /><br />";
   s += "<button onclick=\"window.location.href='" + String(GITHUB_UPDATE_URL) + "';\">Update from GitHub</button><br /><br />";
   s += "<button onclick=\"window.location.href='" + String(UPDATE_URL) + "';\">Upload new version</button><br /><br />";
-  s += "<button onclick=\"window.location.href='" + String(RESTART_URL) + "';\">Restart Station</button><br /><br />";
+  s += "<form method='post' action='" + String(RESTART_URL) + "' onsubmit=\"return confirm('Restart the station?');\"><button type='submit'>Restart Station</button></form><br />";
   
  if ((getThingName()[0] == 'M') && (getThingName()[2] == ' ')  && (getMqttPass()[0] == '\0')) {
     s += F("<table style=\"width:75%;\">");
@@ -417,7 +419,7 @@ void ConfigManager::handleDashboard()
     s += "<tr><td>Battery </td><td id=\"pwbat\">" + batteryString() + "</td></tr>";
   s += "<tr><td>SoC temp. </td><td id=\"pwtemp\">" + String(Battery::socTemp(), 1) + " &deg;C</td></tr>";
   s += "<tr><td>Boot time </td><td id=\"pwboot\">" + bootString() + "</td></tr>";
-  s += "<tr><td>Last restart </td><td>" + String(resetWasCrash() ? "<span class='R'>" : "") + resetReasonText() + (resetWasCrash() ? "</span>" : "") + "</td></tr>";
+  s += "<tr><td>Last restart </td><td>" + String(resetWasCrash() ? "<span class='R'>" : "") + resetReasonText() + (resetWasCrash() ? "</span>" : "") + (restartCause()[0] ? ": " + htmlEscape(restartCause()) : String("")) + "</td></tr>";
   s += F("</table></div>");
   if (Battery::available())
     sendPgm("", BATTERY_HISTORY_BLOCK, "");
@@ -478,6 +480,7 @@ void ConfigManager::handleRefreshConsole()
         askForWeblogin = true;
     } else if (strcmp (svalue.c_str (), "!e") == 0) {
         resetAllConfig ();
+        setRestartCause("!e on the web console (configuration erased)");
         ESP.restart ();
     } else if (strcmp (svalue.c_str (), "!o") == 0) {
         Log::consoleAsync ("OTP Code: %s", mqttCredentials.getOTPCode ());
@@ -512,6 +515,10 @@ void ConfigManager::handleRefreshConsole()
     {
       counter = Log::getLogIdx();
     }
+    // lines collected and sent in chunks of about 1.4 KB: one write per line (up to 256 after a page load) kept
+    // the main loop busy long enough to lose the MQTT connection (15 s keep-alive)
+    String out;
+    out.reserve(1600);
     do
     {
       char *tmp;
@@ -519,11 +526,13 @@ void ConfigManager::handleRefreshConsole()
       Log::getLog(counter, &tmp, &len);
       if (len)
       {
-        char stemp[len + 1];
-        memcpy(stemp, tmp, len);
-        stemp[len - 1] = '\n';
-        stemp[len] = '\0';
-        server.sendContent(stemp);
+        out.concat(tmp, len - 1);
+        out += '\n';
+        if (out.length() >= 1400)
+        {
+          server.sendContent(out);
+          out = "";
+        }
       }
       counter++;
       counter &= 0xFF;
@@ -532,6 +541,8 @@ void ConfigManager::handleRefreshConsole()
         counter++;
       } // Skip log index 0 as it is not allowed
     } while (counter != Log::getLogIdx());
+    if (out.length())
+      server.sendContent(out);
   }
 
   server.sendContent("");
@@ -1037,6 +1048,26 @@ void ConfigManager::handleRestart()
     }
   }
 
+  // only a POST from the button restarts: a GET (a reloaded tab, the browser's history) just offers the button
+  if (server.method() != HTTP_POST)
+  {
+    String g = String(FPSTR(IOTWEBCONF_HTML_HEAD));
+    g += "<style>" + String(FPSTR(IOTWEBCONF_HTML_STYLE_INNER)) + "</style>";
+    g += FPSTR(IOTWEBCONF_HTML_HEAD_END);
+    g += FPSTR(IOTWEBCONF_HTML_BODY_INNER);
+    g += "<div><img src=\"" + String(LOGO_URL) + "\"></div><br/>";
+    g += "<form method='post' action='" + String(RESTART_URL) + "'><button type='submit'>Restart the station</button></form><br />";
+    g += "<button onclick=\"window.location.href='/';\">Go Back</button>";
+    g += FPSTR(IOTWEBCONF_HTML_END);
+    g.replace("{v}", FPSTR(TITLE_TEXT));
+    server.send(200, "text/html; charset=UTF-8", g);
+    return;
+  }
+  Log::console(PSTR("Restart requested on the web page by %s"), server.client().remoteIP().toString().c_str());
+  {
+    String c = "Restart button on the web page (" + server.client().remoteIP().toString() + ")";
+    setRestartCause(c.c_str());
+  }
   String s = String(FPSTR(IOTWEBCONF_HTML_HEAD));
   s += "<style>" + String(FPSTR(IOTWEBCONF_HTML_STYLE_INNER)) + "</style>";
   s += "<meta http-equiv=\"refresh\" content=\"8; url=/\">";
@@ -1286,6 +1317,7 @@ void ConfigManager::configSavedCallback()
   // If the station name changes we have to restart as it is considered a different station
   if (strcmp(getThingName(), savedThingName))
   {
+    setRestartCause("station name changed");
     ESP.restart();
   }
 

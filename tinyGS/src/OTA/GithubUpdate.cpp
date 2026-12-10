@@ -8,6 +8,7 @@
 #include "../Stats/Stats.h"
 #include "../Battery/Battery.h"
 #include "../Logger/ConsoleLog.h"
+#include "../ResetReason.h"
 #include "../Options/Options.h"
 
 extern Status status;
@@ -152,6 +153,10 @@ void GithubUpdate::loop()
     delay(50);   // the logger task writes the line
     ConsoleLog::flush();
     delay(200);
+    {
+      String c = "update from GitHub to " + b.commit;
+      setRestartCause(c.c_str());
+    }
     ESP.restart();
   }
   if (ret == HTTP_UPDATE_FAILED) {

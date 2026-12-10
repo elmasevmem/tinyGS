@@ -89,6 +89,7 @@ function clSndInit(){var on=false;try{on=localStorage.getItem('tgsSnd')=='1';}ca
 function clC(l){var m=l.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d |^\(\+\d+s\) /,'');
  if(/CRC error|Error CRC|ERROR|CRASH|BROWNOUT|Unable to|[Ff]ailed|not switching to|turned down/.test(m))return 'cr';
  if(/^CRC fixed/.test(m))return 'ct';
+ var rc=m.match(/Received CRC: (\w+) Calculated CRC: (\w+)/);if(rc)return rc[1]==rc[2]?'cg':'cr';
  if(/^Packet \(/.test(m))return 'cgb';
  if(/Starting to listen to (?!Waiting)|^Switching from|^Leaving .* for |^Taking up|^Going on with|Connected to MQTT/.test(m))return 'cg';
  if(/LOW|[Ll]ow battery|protection|Loop task stack|not taken up|Attempting MQTT|Last restart: (?!power on|restart by)/.test(m))return 'co';

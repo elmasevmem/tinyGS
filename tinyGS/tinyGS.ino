@@ -445,12 +445,14 @@ void handleRawSerial()
       break;         
       case 'e':
         configManager.resetAllConfig();
+        setRestartCause("!e on the serial port (configuration erased)");
         ESP.restart();
         break;
       case 'b':
         ConsoleLog::flush();
         Stats::flush();
         Battery::flush();
+        setRestartCause("!b on the serial port");
         ESP.restart();
         break;
       case 'p':
@@ -501,5 +503,9 @@ void printControls()
 // Why the board restarted last time: a crash (panic, watchdog) is otherwise not visible in the console log
 void logResetReason()
 {
-  Log::console(PSTR("Last restart: %s (reason %d)"), resetReasonText(), (int)esp_reset_reason());
+  const char* cause = restartCause();
+  if (cause[0])
+    Log::console(PSTR("Last restart: %s: %s (reason %d)"), resetReasonText(), cause, (int)esp_reset_reason());
+  else
+    Log::console(PSTR("Last restart: %s (reason %d)"), resetReasonText(), (int)esp_reset_reason());
 }

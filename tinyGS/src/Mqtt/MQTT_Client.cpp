@@ -30,6 +30,7 @@
 #include "../Options/Options.h"
 #include "../Battery/Battery.h"
 #include "../Logger/ConsoleLog.h"
+#include "../ResetReason.h"
 #include <esp_ota_ops.h>
 
 
@@ -94,6 +95,8 @@ void MQTT_Client::loop()
     }
     else 
     {
+      setRestartCause("no MQTT connection after many attempts");
+      ConsoleLog::flush();
       ESP.restart();
     }
   }
@@ -860,6 +863,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
 
   if (!strcmp(command, commandReset))
   {
+    Log::console(PSTR("Restart requested by the TinyGS server (MQTT reset command%s)"), global ? ", sent to all stations" : "");
+    setRestartCause(global ? "TinyGS server reset command (all stations)" : "TinyGS server reset command");
     Stats::flush();
     Battery::flush();
     ConsoleLog::flush();
