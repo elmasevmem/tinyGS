@@ -8,6 +8,7 @@
 #include "../Stats/Stats.h"
 #include "../Battery/Battery.h"
 #include "../Logger/ConsoleLog.h"
+#include "../Options/Options.h"
 
 extern Status status;
 
@@ -44,7 +45,20 @@ static bool fetch(const String& url, bool api, String& body, String& error)
   return true;
 }
 
+using namespace GithubUpdate;
+static bool checkInner(String& error);
+
+// both run at full CPU speed without WiFi power saving (TLS at 80 MHz with maximum power saving is slow); the
+// Station options are restored afterwards, and an update restarts the station with them
 bool GithubUpdate::check(String& error)
+{
+  Options::boost();
+  bool ok = checkInner(error);
+  Options::apply();
+  return ok;
+}
+
+static bool checkInner(String& error)
 {
   String body, apiError;
   if (!fetch(String(API_URL) + "manifest.json" + API_REF, true, body, apiError)) {
@@ -106,6 +120,7 @@ void GithubUpdate::loop()
   Build b = builds[pendingIndex];
   pendingIndex = -1;
 
+  Options::boost();
   Stats::flush();     // the update restarts the station
   Battery::flush();
   ConsoleLog::flush();
@@ -136,4 +151,5 @@ void GithubUpdate::loop()
     lastErr = "(" + String(httpUpdate.getLastError()) + ") " + httpUpdate.getLastErrorString();
     Log::console(PSTR("Update from GitHub failed: %s"), lastErr.c_str());
   }
+  Options::apply();   // only reached when the update failed
 }

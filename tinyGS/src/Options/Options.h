@@ -35,6 +35,7 @@ namespace Options {
   void save(const Values& v);
   const Values& get();
   void apply();                 // applies CPU frequency and WiFi power saving; call once WiFi is connected
+  void boost();                 // full CPU speed and no WiFi power saving for a download; apply() restores the options
 
   bool batteryProtect();
   bool cpu80();
