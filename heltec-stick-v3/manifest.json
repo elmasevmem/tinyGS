@@ -3,12 +3,12 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
-   "commit": "da95fed",
+   "commit": "98ac297",
    "date": "2026-12-10",
    "notes": "Smart satellite selection with turned-down assignments taken up again, fine FSK Doppler, single-bit CRC fix, packet log CSV, console log in flash (without hex dumps), coloured dashboard console, station performance, battery reading and history (calibrated from Station options), local frequency offset option, restart reason on the OLED and dashboard, goes on with the last satellite after a restart, update from GitHub. Compact 64x32 display pages. No 410 MHz limit (SX1262). Updates from the TinyGS server are off.",
    "file": "firmware.bin",
-   "size": 1749552,
-   "sha256": "325007cca80baa0f5921a78f0f50a20847ba36ea1a708099c9b70dbb342af7a9"
+   "size": 1749888,
+   "sha256": "cb8e96b99863bcba34752d75906a7d79dbe2e6ae2069ace5836ae18c96540ae1"
   }
  ]
 }
