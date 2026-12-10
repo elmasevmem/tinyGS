@@ -1,7 +1,8 @@
-# LightTracker Plus: 8 MB partition layout
+# QRP Labs LightTracker Plus 1.0 (8 MB partition layout)
 
-Built from `main`, commit `b758184`, env `ESP32-S3-USB-8MB`. The firmware is the same as in `../lighttracker-plus/`; only the partition table differs.
-A partition table can only be changed over USB. Once the board has the 8 MB layout, later updates from the "Update from GitHub" page keep it.
+Built from `main`, commit `b758184`, env `ESP32-S3-USB-8MB`.
+Updates: the "Update from GitHub" page of the station reads `manifest.json` in this folder and installs `firmware.bin`; the partition layout and settings are kept.
+The four parts below are for a USB flash, e.g. moving a board from the 4 MB layout (a partition table can only be changed over USB).
 
 | Address | File |
 |---|---|
@@ -26,7 +27,3 @@ esptool --chip esp32s3 --port COMx write-flash 0x0 bootloader.bin 0x8000 partiti
 `factory.bin` at 0x0 is the same in one file, but it erases the settings.
 
 The battery history, statistics and packet log start empty. On the dashboard, "Flash storage" should show about 1.9 MB in total and the packet log about 1024 KB.
-
-## Back to the 4 MB layout
-
-Write the same four parts with `partitions.bin` from a 4 MB build (env `ESP32-S3-USB`), or `tinygs-lighttracker-plus-factory.bin` from `../lighttracker-plus/` at 0x0 (erases the settings).
