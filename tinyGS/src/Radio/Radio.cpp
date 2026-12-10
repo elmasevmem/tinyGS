@@ -633,6 +633,7 @@ uint8_t Radio::listen()
   PacketInfo newPacketInfo;
   status.lastPacketInfo.crc_error = false;
   bool crcFailNotReported = false;   // long FSK packet sent without the CRC error mark (Station options)
+  bool crcFixed = false;             // one wrong bit corrected (Station options)
   // read received data
   respLen = radioHal->getPacketLength();
   // workaround for radiolib FSX fixed packet definition returning always a size of 255bytes
@@ -813,6 +814,35 @@ uint8_t Radio::listen()
                           crcfield, fcs, (unsigned)status.modeminfo.crc_nbytes, (unsigned)status.modeminfo.crc_poly,
                           (unsigned)status.modeminfo.crc_init, (unsigned)status.modeminfo.crc_finalxor,
                           (unsigned)status.modeminfo.crc_refIn, (unsigned)status.modeminfo.crc_refOut);
+        // A 16 bit CRC tells a single wrong bit apart from every other one in packets of this length: flip each
+        // bit in turn (the CRC field included) and keep the packet if exactly one flip makes the CRC match.
+        if (fcs != crcfield && Options::crcFix1Bit() && status.modeminfo.crc_nbytes == 2 && respLen > 2 && respLen <= 128)
+        {
+          auto crcOk = [&]() -> bool {
+            uint16_t c = RadioLibCRCInstance.checksum(respFrame, newsize);
+            uint8_t m = respFrame[respLen - 2], l = respFrame[respLen - 1], mi, li;
+            if (status.modeminfo.crc_refIn) {
+              BitCode::invierte_bits_de_un_byte(m, &mi);
+              BitCode::invierte_bits_de_un_byte(l, &li);
+              return c == (uint16_t)(mi * 256 + li);
+            }
+            return c == (uint16_t)(m * 256 + l);
+          };
+          int found = -1, matches = 0;
+          for (size_t bit = 0; bit < respLen * 8 && matches < 2; bit++)
+          {
+            respFrame[bit / 8] ^= 0x80 >> (bit % 8);
+            if (crcOk()) { matches++; found = (int)bit; }
+            respFrame[bit / 8] ^= 0x80 >> (bit % 8);
+          }
+          if (matches == 1)
+          {
+            respFrame[found / 8] ^= 0x80 >> (found % 8);
+            crcFixed = true;
+            fcs = crcfield = 0;   // treated as a CRC match below
+            Log::consoleAsync(PSTR("CRC fixed: one wrong bit corrected (byte %d, bit %d)"), found / 8, 7 - found % 8);
+          }
+        }
         if ((  status.modeminfo.framing==1  //framing=1 -> NRZS -> AX.25 Frame
             || status.modeminfo.framing==3  //framing=3 -> Scrambled(x17x12) -> NRZS -> AX.25  
             ) && respLen>=16
@@ -865,7 +895,7 @@ uint8_t Radio::listen()
       if (filter_flag)
       {
         Log::consoleAsync(PSTR("Filter enabled, doesn't looks like the expected satellite packet"));
-        PacketLog::add(PacketLog::FILTERED | ((status.lastPacketInfo.crc_error || crcFailNotReported) ? PacketLog::CRC_ERROR : 0),
+        PacketLog::add(PacketLog::FILTERED | ((status.lastPacketInfo.crc_error || crcFailNotReported) ? PacketLog::CRC_ERROR : 0) | (crcFixed ? PacketLog::CRC_FIXED : 0),
                        respFrame_raw, respLenRaw, respFrame, respLen);
         delete[] respFrame;
         delete[] respFrame_raw;
@@ -878,7 +908,7 @@ uint8_t Radio::listen()
     bool crcBad = status.lastPacketInfo.crc_error || crcFailNotReported;   // the station's own result
     Stats::recordPacket(status.modeminfo.satellite, status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
                         status.lastPacketInfo.frequencyerror, respLen, crcBad);
-    PacketLog::add(crcBad ? PacketLog::CRC_ERROR : 0, respFrame_raw, respLenRaw, respFrame, respLen);
+    PacketLog::add((crcBad ? PacketLog::CRC_ERROR : 0) | (crcFixed ? PacketLog::CRC_FIXED : 0), respFrame_raw, respLenRaw, respFrame, respLen);
     MQTT_Client::getInstance().queueRx(base64::encode(respFrame, respLen), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
   }
   else if (state == RADIOLIB_ERR_CRC_MISMATCH || status.lastPacketInfo.crc_error )

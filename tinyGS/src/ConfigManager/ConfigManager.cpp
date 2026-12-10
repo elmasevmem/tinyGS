@@ -727,6 +727,7 @@ void ConfigManager::handleOptions()
     v.wifiMaxSave = server.hasArg("wifi");
     v.longFskNoCrc = server.hasArg("fskcrc");
     v.fineFskDoppler = server.hasArg("finedop");
+    v.crcFix1Bit = server.hasArg("crcfix1");
     v.horizonMask = server.hasArg("mask");
     for (int i = 0; i < 8; i++)
     {
@@ -770,6 +771,8 @@ void ConfigManager::handleOptions()
   s += F("<div class='h'>For FSK packets of 65 bytes or more (for example GeoScan image packets), a failed software CRC check is not reported: the packet is sent to TinyGS with its bytes, as SX127x boards do (they do not check these packets). The station still checks it: the packet log and statistics show the real result. Off: such packets are sent as \"Error_CRC\", the TinyGS default for SX126x boards.</div>");
   s += String(F("<label><input type='checkbox' name='finedop' value='1'")) + (Options::fineFskDoppler() ? " checked" : "") + F("> Fine Doppler tracking for FSK satellites</label>");
   s += F("<div class='h'>Retunes the radio when the Doppler shift has moved 300 Hz instead of 1200 Hz, and recomputes it every second instead of every 4 s. FSK at 9.6 kbps is sensitive to a few hundred Hz of offset; LoRa satellites are not affected. The radio is retuned more often during a pass (a few ms each).</div>");
+  s += String(F("<label><input type='checkbox' name='crcfix1' value='1'")) + (Options::crcFix1Bit() ? " checked" : "") + F("> Correct a single wrong bit (software CRC)</label>");
+  s += F("<div class='h'>When the software CRC check fails on a packet of up to 128 bytes, every bit is flipped in turn; if exactly one flip makes the CRC match, the packet is corrected and sent as good. A 16 bit CRC finds a single wrong bit reliably; a packet with more wrong bits is wrongly \"corrected\" about 1 time in 100. Corrected packets are logged and marked in the packet log (crc_fixed_1bit).</div>");
   {
     const Options::Values& o = Options::get();
     s += String(F("<label><input type='checkbox' name='mask' value='1'")) + (o.horizonMask ? " checked" : "") + F("> Smart satellite selection</label>");

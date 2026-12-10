@@ -13,7 +13,8 @@ namespace Options {
     bool  cpu80 = false;           // CPU at 80 MHz instead of 240 MHz
     bool  wifiMaxSave = false;     // WiFi WIFI_PS_MAX_MODEM instead of the default WIFI_PS_MIN_MODEM
     bool  longFskNoCrc = true;     // FSK packets of 65 bytes or more: a failed software CRC is not reported, as on SX127x boards
-    bool  fineFskDoppler = true;   // FSK satellites: Doppler retune at 300 Hz instead of 1200 Hz, every 1 s instead of 4 s
+    bool  fineFskDoppler = true;
+    bool  crcFix1Bit = true;       // software CRC failed: find and correct a single wrong bit (packets up to 128 bytes)   // FSK satellites: Doppler retune at 300 Hz instead of 1200 Hz, every 1 s instead of 4 s
     // Smart satellite selection: each minute of a pass scores (1 + min(el, 60)/30) x the sky weight at its
     // azimuth/elevation. dirWeight is the weight (0-100 %) toward N, NE, E, SE, S, SW, W, NW, interpolated in
     // between; it rises to 100 % from fullEl - 15 deg up to fullEl (above obstacles); below minEl it is 0.
@@ -36,6 +37,7 @@ namespace Options {
   bool wifiMaxSave();
   bool longFskNoCrc();
   bool fineFskDoppler();
+  bool crcFix1Bit();
 
   // sky weight 0..1 for a satellite at az/el (see Values); inView = weight of 50 % or more
   float skyWeight(float az, float el);

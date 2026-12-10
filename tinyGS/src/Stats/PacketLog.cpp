@@ -158,6 +158,7 @@ namespace {
       } else {
         c += ",,,";
       }
+      c += (h.flags & PacketLog::CRC_FIXED) ? ",1" : ",0";
       c += "\r\n";
       if (c.length() > 1200) { send(c); c = ""; }
     }
@@ -232,7 +233,7 @@ uint32_t PacketLog::capacity() { if (!loaded) load(); return fsReady ? 2 * fileM
 void PacketLog::writeCsv(void (*send)(const String&))
 {
   if (!loaded) load();
-  String c = F("time_utc,satellite,mode,frequency_mhz,doppler_hz,rssi_dbm,snr_db,frequency_error_hz,crc_error,filtered,sent_to_tinygs,raw_bytes,data_bytes,raw_hex,data_hex,elevation_deg,azimuth_deg,distance_km,doppler_now_hz,doppler_rate_hz_s,freq_offset_hz\r\n");
+  String c = F("time_utc,satellite,mode,frequency_mhz,doppler_hz,rssi_dbm,snr_db,frequency_error_hz,crc_error,filtered,sent_to_tinygs,raw_bytes,data_bytes,raw_hex,data_hex,elevation_deg,azimuth_deg,distance_km,doppler_now_hz,doppler_rate_hz_s,freq_offset_hz,crc_fixed_1bit\r\n");
   if (fsReady) {
     csvFile(FILES[cur ^ 1], c, send);   // older file first
     csvFile(FILES[cur], c, send);
