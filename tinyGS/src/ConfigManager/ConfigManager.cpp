@@ -27,6 +27,7 @@
 #include "../Battery/Battery.h"
 #include "../Options/Options.h"
 #include "../Stats/Stats.h"
+#include "../ResetReason.h"
 #include "../Stats/PacketLog.h"
 #include "../Logger/ConsoleLog.h"
 #include "../OTA/GithubUpdate.h"
@@ -416,6 +417,7 @@ void ConfigManager::handleDashboard()
     s += "<tr><td>Battery </td><td id=\"pwbat\">" + batteryString() + "</td></tr>";
   s += "<tr><td>SoC temp. </td><td id=\"pwtemp\">" + String(Battery::socTemp(), 1) + " &deg;C</td></tr>";
   s += "<tr><td>Boot time </td><td id=\"pwboot\">" + bootString() + "</td></tr>";
+  s += "<tr><td>Last restart </td><td>" + String(resetWasCrash() ? "<span class='R'>" : "") + resetReasonText() + (resetWasCrash() ? "</span>" : "") + "</td></tr>";
   s += F("</table></div>");
   if (Battery::available())
     sendPgm("", BATTERY_HISTORY_BLOCK, "");

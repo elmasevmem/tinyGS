@@ -23,6 +23,8 @@
 #include "../Mqtt/MQTT_credentials.h"
 #include "../Logger/Logger.h"
 #include "../Battery/Battery.h"
+#include "../ResetReason.h"
+#include <esp_timer.h>
 
 SSD1306* display;
 OLEDDisplayUi* ui = NULL;
@@ -59,7 +61,7 @@ bool displaySleeping = false;
 static bool smallOled = false;
 static uint8_t smallPage = 0;
 static unsigned long smallPageAt = 0, smallDrawAt = 0;
-static const uint8_t SMALL_PAGES = 5;   // the last one (battery) only on boards with a battery reading
+static const uint8_t SMALL_PAGES = 6;   // the last one (battery) only on boards with a battery reading
 static uint8_t smallPages() { return Battery::available() ? SMALL_PAGES : SMALL_PAGES - 1; }
 static void drawSmall();
 
@@ -535,7 +537,17 @@ static void drawSmall()
       big = true;
       break;
     }
-    case 4:   // battery
+    case 4: {   // last restart and uptime
+      uint32_t up = (uint32_t)(esp_timer_get_time() / 1000000);
+      snprintf(l[0], sizeof(l[0]), "Restart:");
+      snprintf(l[1], sizeof(l[1]), "%s", resetReasonShort());
+      if (up >= 86400)
+        snprintf(l[2], sizeof(l[2]), "up %lud%02luh", (unsigned long)(up / 86400), (unsigned long)(up % 86400 / 3600));
+      else
+        snprintf(l[2], sizeof(l[2]), "up %02lu:%02lu", (unsigned long)(up / 3600), (unsigned long)(up % 3600 / 60));
+      break;
+    }
+    case 5:   // battery
       snprintf(l[0], sizeof(l[0]), "Battery");
       if (Battery::percent() >= 0 && Battery::voltage() > 2.5f) {
         snprintf(l[1], sizeof(l[1]), "%.2f V", Battery::voltage());

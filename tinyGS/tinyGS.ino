@@ -77,6 +77,7 @@
 #include "src/ArduinoOTA/ArduinoOTA.h"
 #include "src/OTA/OTA.h"
 #include "src/Logger/Logger.h"
+#include "src/ResetReason.h"
 #include "time.h"
 #include "src/Mqtt/MQTT_credentials.h"
 #include "src/Improv/tinygs_improv.h"
@@ -496,21 +497,5 @@ void printControls()
 // Why the board restarted last time: a crash (panic, watchdog) is otherwise not visible in the console log
 void logResetReason()
 {
-  esp_reset_reason_t r = esp_reset_reason();
-  const char* why;
-  switch (r)
-  {
-    case ESP_RST_POWERON:   why = "power on"; break;
-    case ESP_RST_EXT:       why = "reset pin"; break;
-    case ESP_RST_SW:        why = "restart by the firmware (update, reboot command)"; break;
-    case ESP_RST_PANIC:     why = "CRASH (exception or panic)"; break;
-    case ESP_RST_INT_WDT:   why = "CRASH (interrupt watchdog)"; break;
-    case ESP_RST_TASK_WDT:  why = "CRASH (task watchdog)"; break;
-    case ESP_RST_WDT:       why = "CRASH (other watchdog)"; break;
-    case ESP_RST_DEEPSLEEP: why = "wake from deep sleep"; break;
-    case ESP_RST_BROWNOUT:  why = "BROWNOUT (supply voltage dropped)"; break;
-    case ESP_RST_SDIO:      why = "SDIO"; break;
-    default:                why = "unknown"; break;
-  }
-  Log::console(PSTR("Last restart: %s (reason %d)"), why, (int)r);
+  Log::console(PSTR("Last restart: %s (reason %d)"), resetReasonText(), (int)esp_reset_reason());
 }

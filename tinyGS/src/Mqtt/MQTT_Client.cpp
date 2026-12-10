@@ -98,6 +98,7 @@ void MQTT_Client::loop()
     }
   }
 
+  restoreAssignment();
   PubSubClient::loop();
   retakeRejected();
 
@@ -567,6 +568,37 @@ static bool otherOrbitSameName(const uint8_t* newTle)
   return acos(c > 1 ? 1 : (c < -1 ? -1 : c)) / r > 5.0;
 }
 
+// The last assignment the radio took, kept in RTC memory: it survives a crash, a watchdog or software restart and
+// deep sleep (not a power loss), costs no flash writes, and lets the station go on with the satellite it was
+// following instead of taking whatever the server sends first after a restart.
+struct SavedAssignment
+{
+  uint32_t magic;
+  uint16_t len;
+  uint32_t sum;
+  uint8_t payload[1024];
+};
+RTC_NOINIT_ATTR static SavedAssignment savedAssignment;
+static const uint32_t SAVED_MAGIC = 0x7A5A1B01;
+static bool restoreChecked = false;
+
+static uint32_t savedSum(const uint8_t* p, uint16_t len)
+{
+  uint32_t h = 2166136261u;
+  for (uint16_t i = 0; i < len; i++) h = (h ^ p[i]) * 16777619u;
+  return h ^ len;
+}
+
+static void saveAssignment(const uint8_t* p, unsigned int len)
+{
+  if (len > sizeof(savedAssignment.payload))
+    return;
+  memcpy(savedAssignment.payload, p, len);
+  savedAssignment.len = len;
+  savedAssignment.sum = savedSum(p, len);
+  savedAssignment.magic = SAVED_MAGIC;
+}
+
 static uint32_t lastBegineHash = 0;   // FNV-1a hash of the last applied "begine" payload
 
 // Smart satellite selection: is the new pass better than what is left of the current one? Scores come from
@@ -717,6 +749,47 @@ void MQTT_Client::selectionJson(String& out)
   out += ",\"fullel\":";
   out += String(Options::get().fullEl);
   out += "}";
+}
+
+// After a restart: go on with the satellite of the saved assignment while it still has some of its pass left.
+// Runs once the clock is set (the pass is computed from it), before the first assignment from the server is
+// applied, so that one is compared with the restored satellite by the smart selection.
+void MQTT_Client::restoreAssignment()
+{
+  if (restoreChecked || !status.radio_ready || time(NULL) < 1600000000)
+    return;
+  restoreChecked = true;
+  SavedAssignment& a = savedAssignment;
+  if (a.magic != SAVED_MAGIC || a.len == 0 || a.len > sizeof(a.payload) || a.sum != savedSum(a.payload, a.len))
+    return;
+  static uint8_t buf[sizeof(a.payload)];
+  memcpy(buf, a.payload, a.len);
+  StaticJsonDocument<768> doc;
+  if (deserializeJson(doc, buf, a.len) != DeserializationError::Ok)
+    return;
+  const char* sat = doc["sat"] | "";
+  const char* b64 = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
+  uint8_t tle[64] = {0};
+  size_t outLen = 0;
+  if (!b64 || strlen(b64) > 84 || mbedtls_base64_decode(tle, sizeof(tle), &outLen, (const unsigned char*)b64, strlen(b64)) != 0)
+    return;
+  float score = 0;
+  int left = Radio::minutesInView(tle, 15, &score);
+  double az = 0, el = -90;
+  Radio::positionNow(tle, az, el);
+  if (el < 0 && left <= 0)
+  {
+    Log::console(PSTR("Saved assignment %s not taken up after the restart: its pass is over"), sat);
+    return;
+  }
+  Log::console(PSTR("Going on with %s after the restart (az %.0f, el %.0f, %d min / score %.1f left this pass)"),
+               sat, az, el, left, score);
+  memcpy(buf, a.payload, a.len);   // parsing changed it
+  uint16_t len = a.len;
+  char topic[] = "tinygs/local/restore/cmnd/begine";
+  replaying = true;   // no ack: the server did not send this command now
+  manageMQTTData(topic, buf, len);
+  replaying = false;
 }
 
 void MQTT_Client::retakeRejected()
@@ -906,6 +979,11 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
 
   if (!strcmp(command, commandBegine))
   {
+    if (!replaying)
+    {
+      restoreAssignment();     // a server assignment right after a restart is compared with the restored satellite
+      restoreChecked = true;   // (clock not set yet: too late to restore once the server's assignment is taken)
+    }
     // deserializeJson() parses a writable buffer in place (zero-copy) and changes it, so keep the payload as
     // received for rememberRejected()
     static uint8_t original[sizeof(rejected[0].payload)];
@@ -1182,6 +1260,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
 
   radio.begin();
   lastBegineHash = status.radio_ready ? hash : 0;   // remember only a config the radio accepted
+  if (status.radio_ready && originalKept)
+    saveAssignment(original, length);
   
   radio.enableInterrupt();
   

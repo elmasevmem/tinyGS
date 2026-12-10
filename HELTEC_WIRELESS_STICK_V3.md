@@ -1,8 +1,7 @@
 # Heltec Wireless Stick V3: kurulum ve LightTracker'dan taşınan ayarlar
 
-Bu dal (`heltec-stick-v3`), LightTracker Plus için yapılan bütün değişiklikleri içerir ve Heltec Wireless Stick V3 için
-ayrı bir derleme ortamı (`heltec-stick-v3`) ekler. Kart gelip denenene kadar test dalıdır; sorunsuz çalışınca `main`'e
-alınacak.
+Heltec Wireless Stick V3 desteği `main`'e alındı; `heltec-stick-v3` dalı onunla aynıdır. Derleme ortamı
+`heltec-stick-v3`, güncellemeler builds dalının `heltec-stick-v3` klasöründen gelir.
 
 ## Kart
 
@@ -49,6 +48,16 @@ Ekran 3 satır gösterir ve her 4 saniyede bir sonraki sayfaya geçer; PRG düğ
 2. Son paketin saati, RSSI, CRC durumu
 3. Saat (büyük yazı) ve MQTT bağlantısı
 4. Web panel IP adresi (iki satıra bölünmüş)
+5. Son yeniden başlamanın nedeni (Power on, Software, CRASH, CRASH wdt, Brownout, Deep sleep…) ve çalışma süresi
+6. Pil (yalnız pil okuması olan kartlarda)
+
+Yeniden başlama nedeni konsola da yazılır (`Last restart: …`) ve web panelinin Power kutusunda gösterilir; çökme
+ve brownout kırmızıdır.
+
+Yeniden başladıktan sonra istasyon, en son dinlediği uydunun görevini RTC belleğinden geri alır (flash'a yazılmaz;
+çökme, watchdog, yazılımla yeniden başlatma ve derin uykudan sonra kalır, elektrik kesilince silinir). Saat ayarlanınca,
+uydunun bu geçişinden geriye bir şey kaldıysa onunla devam eder (`Going on with … after the restart`); sunucudan
+gelen ilk görev de akıllı seçimle bu uyduyla karşılaştırılır.
 
 Açılışta, AP kipinde ve bağlanırken kısaltılmış ekranlar çıkar. Gündüz/gece ters çevirme ayarı burada da geçerli.
 
@@ -94,7 +103,7 @@ Anten yeri değişirse maskeyi de yeniden düşünmek gerekir.
 | TinyGS sunucusundan otomatik güncelleme | **Kapalı** (resmi firmware bu özellikleri silerdi) |
 | 410–493 MHz sınırı | **Yok**: SX1262 400–410 MHz'i de ayarlayabiliyor; o uydular da gelir (433 sürümünün anten eşleşmesine bağlı olarak) |
 | Radyo beslemesi GPIO21 | Yok (LightTracker'a özgü; Heltec'te GPIO21 OLED reset) |
-| Pil gerilimi, pil geçmişi, düşük pil koruması | Var: pil GPIO1'deki 390k/100k bölücüden (×4.9) okunuyor, bölücü GPIO37 ile açılıyor; GPIO37'nin LOW mu HIGH mı olacağı ilk ölçümde iki seviye denenerek bulunuyor (log'da yazar). Çarpan Station options'tan multimetre değeriyle ayarlanır. 64×32 ekranda 5. sayfa pil |
+| Pil gerilimi, pil geçmişi, düşük pil koruması | Var: pil GPIO1'deki 390k/100k bölücüden (×4.9) okunuyor, bölücü GPIO37 ile açılıyor; GPIO37'nin LOW mu HIGH mı olacağı ilk ölçümde iki seviye denenerek bulunuyor (log'da yazar). Çarpan Station options'tan multimetre değeriyle ayarlanır. 64×32 ekranda 6. sayfa pil |
 | OLED | Çalışır ama tinyGS 128×64 için çiziyor; 64×32 ekranda kırpılmış görünür. Kartı görünce uyarlanacak |
 
 ## Derleme
