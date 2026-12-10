@@ -13,6 +13,7 @@
 #include "../Logger/ConsoleLog.h"
 #include "../ResetReason.h"
 #include "../Options/Options.h"
+#include "../Mqtt/MQTT_Client.h"
 
 extern Status status;
 
@@ -179,6 +180,16 @@ void GithubUpdate::loop()
   Options::boost();
   ul("Update from GitHub: downloading %s (%s), %u bytes. The station restarts when it is done.",
      b.title.c_str(), b.commit.c_str(), (unsigned)b.size);
+  // The MQTT connection is TLS too and holds a large part of the memory: with it open the largest free block
+  // was 17-19 KB, the download stalled at 70-80 % and new HTTPS connections were refused. It is closed for the
+  // download; the main loop connects again if the update fails.
+  if (MQTT_Client::getInstance().connected())
+  {
+    MQTT_Client::getInstance().disconnect();
+    waitServing(300);
+  }
+  ul("Update from GitHub: MQTT closed for the download; free memory %u bytes, largest block %u",
+     (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
   Stats::flush();     // the update restarts the station
   Battery::flush();
   ConsoleLog::flush();
