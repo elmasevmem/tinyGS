@@ -154,7 +154,20 @@ ConfigManager::ConfigManager()
   server.on(CONSOLE_CLEAR_URL, HTTP_POST, [this] { handleConsoleClear(); });
   server.on(PACKETS_CLEAR_URL, HTTP_POST, [this] { handlePacketsClear(); });
   setupUpdateServer(
-      [this](const char *updatePath) { httpUpdater.setup(&server, updatePath); },
+      [this](const char *updatePath) {
+        httpUpdater.setup(&server, updatePath);
+#if defined(ESP32)
+        httpUpdater.onBeforeRestart([this](size_t size) {
+          Log::console(PSTR("Update by file upload (%u bytes) from %s installed, restarting"), (unsigned)size,
+                       server.client().remoteIP().toString().c_str());
+          setRestartCause("update by file upload");
+          delay(50);   // the logger task writes the line
+          Stats::flush();
+          Battery::flush();
+          ConsoleLog::flush();
+        });
+#endif
+      },
       [this](const char *userName, char *password) { httpUpdater.updateCredentials(userName, password); });
   setHtmlFormatProvider(&gsConfigHtmlFormatProvider);
   formValidatorStd = std::bind(&ConfigManager::formValidator, this, std::placeholders::_1);

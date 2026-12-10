@@ -26,6 +26,7 @@
 #include <WebServer.h>
 #include <StreamString.h>
 #include <Update.h>
+#include <functional>
 
 #define emptyString F("")
 
@@ -81,6 +82,7 @@ class HTTPUpdateServer
           } else {
               _server->client().setNoDelay(true);
               _server->send_P(200, PSTR("text/html"), successResponse);
+              if (_beforeRestart) _beforeRestart(_uploadedSize);   // e.g. log the update and keep the restart cause
               delay(100);
               _server->client().stop();
               ESP.restart();
@@ -116,6 +118,7 @@ class HTTPUpdateServer
                   _setUpdaterError();
               }
           } else if(_authenticated && upload.status == UPLOAD_FILE_END && !_updaterError.length()){
+              _uploadedSize = upload.totalSize;
               if(Update.end(true)){ //true to set the size to the current progress
                   if (_serial_output) Serial.printf("Update Success: %u\nRebooting...\n", upload.totalSize);
               } else {
@@ -129,6 +132,9 @@ class HTTPUpdateServer
           delay(0);
       });
     }
+
+    // called after a successful upload, just before the restart
+    void onBeforeRestart(std::function<void(size_t)> cb) { _beforeRestart = cb; }
 
     void updateCredentials(const String& username, const String& password)
     {
@@ -152,6 +158,8 @@ class HTTPUpdateServer
     String _password;
     bool _authenticated;
     String _updaterError;
+    size_t _uploadedSize = 0;
+    std::function<void(size_t)> _beforeRestart;
     const char* serverIndex PROGMEM =
 R"(<html><body><form method='POST' action='' enctype='multipart/form-data'>
                   <input type='file' name='update'>
