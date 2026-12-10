@@ -19,8 +19,10 @@ namespace Options {
     // between; it rises to 100 % from fullEl - 15 deg up to fullEl (above obstacles); below minEl it is 0.
     // While the current pass scores well, assignments to other satellites are ignored (see MQTT_Client).
     bool  horizonMask = true;
-    uint8_t dirWeight[8] = {100, 100, 70, 20, 10, 30, 80, 100};
-    int8_t  fullEl = 45;
+    // defaults from TA8WTF's packets (antenna in a north facing window): packets per satellite-minute in each
+    // direction over 10 days, divided by the time satellites spend there
+    uint8_t dirWeight[8] = {85, 50, 35, 10, 5, 5, 10, 100};
+    int8_t  fullEl = 90;
     int8_t  minEl = 3;
   };
 
