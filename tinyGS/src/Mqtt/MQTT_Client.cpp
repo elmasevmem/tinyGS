@@ -559,7 +559,7 @@ static uint32_t lastBegineHash = 0;   // FNV-1a hash of the last applied "begine
 
 // Smart satellite selection: is the new pass better than what is left of the current one? Scores come from
 // Radio::minutesInView (open sky minutes weighted by elevation and sky direction). A clearly better pass (1.5
-// times the score) always wins; a slightly better one only when the current one is nearly over (2 open sky
+// times the score) always wins; one at least 1.2 times better only when the current one is nearly over (2 open sky
 // minutes or less). A current satellite that scores 0 (set, or only behind obstacles) gives way to any pass.
 static bool betterPass(int curLeft, float curScore, int newLeft, float newScore)
 {
@@ -569,7 +569,7 @@ static bool betterPass(int curLeft, float curScore, int newLeft, float newScore)
     return false;
   if (newScore >= 1.5f * curScore)
     return true;
-  return curLeft <= 2 && newScore > curScore;
+  return curLeft <= 2 && newScore >= 1.2f * curScore;   // near the end: at least 20% better, no hopping between satellites flying together
 }
 
 // Assignments the horizon mask turned down. The server does not always offer a satellite again, so when
