@@ -92,7 +92,7 @@ function clC(l){var m=l.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d |^\(\+\d+s\)
  var rc=m.match(/Received CRC: (\w+) Calculated CRC: (\w+)/);if(rc)return rc[1]==rc[2]?'cg':'cr';
  if(/^Packet \(/.test(m))return 'cgb';
  if(/Starting to listen to (?!Waiting)|^Switching from|^Leaving .* for |^Taking up|^Going on with|Connected to MQTT/.test(m))return 'cg';
- if(/LOW|[Ll]ow battery|protection|Loop task stack|not taken up|Attempting MQTT|Last restart: (?!power on|restart by)/.test(m))return 'co';
+ if(/LOW|[Ll]ow battery|protection|Loop task stack|not taken up|not followed|Attempting MQTT|Last restart: (?!power on|restart by)/.test(m))return 'co';
  if(/RSSI:|SNR:|Frequency error:|Satellite: \d/.test(m))return 'cb';
  if(/^([0-9A-F]{2} ){4}|^-{10}|^!\w - |Controls/.test(m))return 'cx';
  return '';}

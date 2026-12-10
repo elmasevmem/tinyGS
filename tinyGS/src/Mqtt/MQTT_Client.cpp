@@ -559,6 +559,11 @@ void MQTT_Client::sendWeblogin () {
     }
 }
 
+// last time the smart selection kept the current satellite against an assignment (see the reset command)
+static uint32_t lastKeepMs = 0;
+static char lastKeptSat[25] = "";
+static char lastNotTakenSat[40] = "";
+
 // Some constellations use one name for many satellites (e.g. Tianqi): an assignment with the current name but
 // orbit data that puts the satellite somewhere else now (more than 5 deg apart) is another satellite.
 static bool otherOrbitSameName(const uint8_t* newTle)
@@ -863,7 +868,18 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
 
   if (!strcmp(command, commandReset))
   {
+    // The server sends this to a station that stays on a satellite other than the one it assigned, shortly
+    // after the smart selection kept the current pass: such a reset only throws away the pass being received
+    // (seen twice, 20 and 40 s after "Keeping ..."). Within 3 min of that it is logged and not followed;
+    // any other reset command is followed.
+    if (!global && lastKeepMs && millis() - lastKeepMs < 3 * 60 * 1000)
+    {
+      Log::console(PSTR("Restart requested by the TinyGS server not followed: it came %lu s after the station kept %s instead of switching to %s"),
+                   (unsigned long)((millis() - lastKeepMs) / 1000), lastKeptSat, lastNotTakenSat);
+      return;
+    }
     Log::console(PSTR("Restart requested by the TinyGS server (MQTT reset command%s)"), global ? ", sent to all stations" : "");
+    delay(50);   // the logger task writes the line before the flush
     setRestartCause(global ? "TinyGS server reset command (all stations)" : "TinyGS server reset command");
     Stats::flush();
     Battery::flush();
@@ -1058,6 +1074,9 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       {
         if (originalKept)
           rememberRejected(newSat, original, length);
+        lastKeepMs = millis();   // a reset command from the server soon after this is not followed (see the reset command)
+        strncpy(lastKeptSat, status.modeminfo.satellite, sizeof(lastKeptSat) - 1);
+        strncpy(lastNotTakenSat, newLabel, sizeof(lastNotTakenSat) - 1);
         static char lastSkipped[25] = "";
         static uint32_t lastSkipLog = 0;
         if (strncmp(lastSkipped, newSat, sizeof(lastSkipped) - 1) != 0 || millis() - lastSkipLog > 5 * 60 * 1000)
