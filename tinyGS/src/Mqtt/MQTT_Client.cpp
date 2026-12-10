@@ -681,6 +681,7 @@ static void selectionEntry(String& out, const char* sat, const char* mode, float
   int n = 0;
   float score = 0;
   int left = Radio::minutesInView(tle, 15, &score, path, &n);
+  score *= Options::satWeight(sat);
   double az = 0, el = 0;
   bool pos = Radio::positionNow(tle, az, el);
   if (leftOut) *leftOut = left;
@@ -818,6 +819,7 @@ void MQTT_Client::retakeRejected()
     return;
   float curScore = 0;
   int curLeft = status.modeminfo.tle[0] != 0 ? Radio::minutesInView(status.modeminfo.tle, 15, &curScore) : 0;
+  curScore *= Options::satWeight(status.modeminfo.satellite);
   RejectedAssignment* best = nullptr;
   int bestLeft = 0;
   float bestScore = 0;
@@ -828,6 +830,7 @@ void MQTT_Client::retakeRejected()
       continue;
     float score = 0;
     int left = Radio::minutesInView(tle, 15, &score);
+    score *= Options::satWeight(r.sat);
     if (left > 0 && score > bestScore) { best = &r; bestLeft = left; bestScore = score; }
   }
   if (!best || (status.modeminfo.tle[0] != 0 && !betterPass(curLeft, curScore, bestLeft, bestScore)))
@@ -1061,6 +1064,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     {
       float curScore = 0, newScore = 0;
       int curLeft = Radio::minutesInView(status.modeminfo.tle, 15, &curScore);
+      curScore *= Options::satWeight(status.modeminfo.satellite);
       uint8_t newTle[64] = {0};
       double naz = 0, nel = -90;
       bool newKnown = false;
@@ -1070,6 +1074,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
           mbedtls_base64_decode(newTle, sizeof(newTle), &outLen, (const unsigned char*)b64, strlen(b64)) == 0)
         newKnown = Radio::positionNow(newTle, naz, nel);
       int newLeft = newKnown ? Radio::minutesInView(newTle, 15, &newScore) : 0;
+      newScore *= Options::satWeight(newSat);
       char newLabel[40];
       snprintf(newLabel, sizeof(newLabel), "%s%s", otherSameName ? "another " : "", newSat);
       // without orbit data the new pass cannot be judged: take it only when the current one is over

@@ -20,6 +20,9 @@ namespace Options {
     // between; it rises to 100 % from fullEl - 15 deg up to fullEl (above obstacles); below minEl it is 0.
     // While the current pass scores well, assignments to other satellites are ignored (see MQTT_Client).
     bool  horizonMask = true;
+    // Tianqi satellites: their pass scores are multiplied by tianqiWeight/100 (100 = as any satellite). The
+    // constellation is nearly always in view and scores high, so other satellites are seldom listened to.
+    uint16_t tianqiWeight = 100;
     // MQTT "reset" commands from the TinyGS server are logged and never followed (see MQTT_Client)
     bool  ignoreServerReset = false;
     // defaults from TA8WTF's packets (antenna in a north facing window): packets per satellite-minute in each
@@ -47,6 +50,7 @@ namespace Options {
   bool longFskNoCrc();
   bool fineFskDoppler();
   bool crcFix1Bit();
+  float satWeight(const char* sat);   // score factor for a satellite (tianqiWeight for Tianqi, else 1)
   bool ignoreServerReset();
   bool localFoff();
   int foffHz();

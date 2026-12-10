@@ -797,6 +797,7 @@ void ConfigManager::handleOptions()
     }
     if (server.hasArg("fullel")) v.fullEl = constrain(server.arg("fullel").toInt(), 15, 90);
     if (server.hasArg("minel")) v.minEl = constrain(server.arg("minel").toInt(), 0, 30);
+    if (server.hasArg("tqw")) { String w = server.arg("tqw"); w.replace(',', '.'); v.tianqiWeight = constrain(lroundf(w.toFloat() * 100), 0, 200); }
     v.localFoff = server.hasArg("foffon");
     if (server.hasArg("foffhz")) v.foffHz = constrain(server.arg("foffhz").toInt(), -20000, 20000);
     if (Battery::available()) {
@@ -881,6 +882,8 @@ void ConfigManager::handleOptions()
     s += F("<br>All directions count as open from <input class='mi' type='number' name='fullel' min='15' max='90' value='");
     s += String(o.fullEl) + F("'>&deg; elevation (rising over the 15&deg; below it), nothing counts below <input class='mi' type='number' name='minel' min='0' max='30' value='");
     s += String(o.minEl) + F("'>&deg;.</div>");
+    s += F("<div class='h'>Tianqi satellites: score &times; <input class='mi' type='text' inputmode='decimal' name='tqw' value='");
+    s += String(o.tianqiWeight / 100.0f, 2) + F("'> (0 to 2; 1 = as any satellite). The Tianqi constellation is nearly always in view and scores high, so other satellites (FSK ones too) are seldom listened to. Below 1 other passes win more often; Tianqi is still taken when nothing else is in view. Fewer packets may come in, as Tianqi sends often.</div>");
     s += String(F("<label><input type='checkbox' name='foffon' value='1'")) + (o.localFoff ? " checked" : "") + F("> Local frequency offset</label>");
     s += F("<div class='h'>Corrects this board's crystal error: the radio listens at the satellite frequency plus this offset (plus Doppler). The TinyGS server sends a value for the station when it connects (now in use: ");
     {

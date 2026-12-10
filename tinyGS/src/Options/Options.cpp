@@ -25,6 +25,7 @@ void Options::load()
   v.fineFskDoppler = p.getBool("finedop", d.fineFskDoppler);
   v.crcFix1Bit = p.getBool("crcfix1", d.crcFix1Bit);
   v.horizonMask = p.getBool("mask", d.horizonMask);
+  v.tianqiWeight = p.getUShort("tqw", d.tianqiWeight);
   v.ignoreServerReset = p.getBool("noreset", d.ignoreServerReset);
   // the earlier open sky sector settings (maskfrom/maskto/maskelo/maskelx) are replaced by the direction
   // weights; until these are saved the defaults apply
@@ -51,6 +52,7 @@ void Options::save(const Values& nv)
     p.putBool("finedop", v.fineFskDoppler);
     p.putBool("crcfix1", v.crcFix1Bit);
     p.putBool("mask", v.horizonMask);
+    p.putUShort("tqw", v.tianqiWeight);
     p.putBool("noreset", v.ignoreServerReset);
     p.putBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
     p.putChar("fullel", v.fullEl);
@@ -86,6 +88,8 @@ void Options::save(const Values& nv)
     Log::console(PSTR("Smart satellite selection: sky N %u NE %u E %u SE %u S %u SW %u W %u NW %u %%, all directions full from %d deg, nothing below %d deg"),
                  v.dirWeight[0], v.dirWeight[1], v.dirWeight[2], v.dirWeight[3], v.dirWeight[4], v.dirWeight[5],
                  v.dirWeight[6], v.dirWeight[7], v.fullEl, v.minEl);
+  if (v.horizonMask && v.tianqiWeight != 100)
+    Log::console(PSTR("Smart satellite selection: Tianqi satellites score x %.2f"), v.tianqiWeight / 100.0f);
   else
     Log::console(PSTR("Smart satellite selection: off"));
 }
@@ -131,6 +135,7 @@ bool Options::longFskNoCrc()   { return get().longFskNoCrc; }
 bool Options::fineFskDoppler() { return get().fineFskDoppler; }
 bool Options::crcFix1Bit()     { return get().crcFix1Bit; }
 bool Options::ignoreServerReset() { return get().ignoreServerReset; }
+float Options::satWeight(const char* sat) { return (sat && strncmp(sat, "Tianqi", 6) == 0) ? get().tianqiWeight / 100.0f : 1.0f; }
 bool Options::localFoff()      { return get().localFoff; }
 int  Options::foffHz()         { return get().foffHz; }
 
