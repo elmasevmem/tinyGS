@@ -555,6 +555,18 @@ void MQTT_Client::sendWeblogin () {
     }
 }
 
+// Some constellations use one name for many satellites (e.g. Tianqi): an assignment with the current name but
+// orbit data that puts the satellite somewhere else now (more than 5 deg apart) is another satellite.
+static bool otherOrbitSameName(const uint8_t* newTle)
+{
+  double az1, el1, az2, el2;
+  if (!Radio::positionNow(status.modeminfo.tle, az1, el1) || !Radio::positionNow(newTle, az2, el2))
+    return false;
+  double r = M_PI / 180.0;
+  double c = sin(el1 * r) * sin(el2 * r) + cos(el1 * r) * cos(el2 * r) * cos((az1 - az2) * r);
+  return acos(c > 1 ? 1 : (c < -1 ? -1 : c)) / r > 5.0;
+}
+
 static uint32_t lastBegineHash = 0;   // FNV-1a hash of the last applied "begine" payload
 
 // Smart satellite selection: is the new pass better than what is left of the current one? Scores come from
@@ -913,7 +925,16 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     // satellite gives more open sky minutes and the current one is nearly done or not in the open sky right
     // now. A rejected assignment is kept and taken up again when the current pass is over (see loop()).
     const char* newSat = doc["sat"] | "";
-    if (Options::get().horizonMask && status.radio_ready && strcmp(newSat, status.modeminfo.satellite) != 0 &&
+    bool sameName = strcmp(newSat, status.modeminfo.satellite) == 0;
+    bool otherSameName = false;
+    if (sameName && status.modeminfo.tle[0] != 0) {
+      const char* b = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
+      uint8_t t[64] = {0};
+      size_t ol = 0;
+      if (b && strlen(b) <= 84 && mbedtls_base64_decode(t, sizeof(t), &ol, (const unsigned char*)b, strlen(b)) == 0)
+        otherSameName = otherOrbitSameName(t);
+    }
+    if (Options::get().horizonMask && status.radio_ready && (!sameName || otherSameName) &&
         status.modeminfo.tle[0] != 0)
     {
       float curScore = 0, newScore = 0;
@@ -927,16 +948,18 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
           mbedtls_base64_decode(newTle, sizeof(newTle), &outLen, (const unsigned char*)b64, strlen(b64)) == 0)
         newKnown = Radio::positionNow(newTle, naz, nel);
       int newLeft = newKnown ? Radio::minutesInView(newTle, 15, &newScore) : 0;
+      char newLabel[40];
+      snprintf(newLabel, sizeof(newLabel), "%s%s", otherSameName ? "another " : "", newSat);
       // without orbit data the new pass cannot be judged: take it only when the current one is over
       bool take = newKnown ? betterPass(curLeft, curScore, newLeft, newScore) : curScore <= 0.05f;
       if (take)
       {
         if (curScore <= 0.05f)
           Log::consoleAsync(PSTR("Leaving %s (az %.0f, el %.0f: nothing left of this pass) for %s"),
-                            status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newSat);
+                            status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newLabel);
         else
           Log::consoleAsync(PSTR("Switching from %s (az %.0f, el %.0f, %d min / score %.1f left this pass) to %s (az %.0f, el %.0f, %d min / score %.1f)"),
-                            status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newSat, naz, nel, newLeft, newScore);
+                            status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, naz, nel, newLeft, newScore);
       }
       else
       {
@@ -949,15 +972,16 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
           lastSkipLog = millis();
           if (newKnown)
             Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f left this pass); not switching to %s (az %.0f, el %.0f, %d min / score %.1f)"),
-                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newSat, naz, nel, newLeft, newScore);
+                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, naz, nel, newLeft, newScore);
           else
             Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f left this pass); not switching to %s (no orbit data)"),
-                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newSat);
+                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel);
         }
         return;
       }
     }
-    forgetRejected(newSat);   // this satellite is being taken now
+    if (!sameName || otherSameName)
+      forgetRejected(newSat);   // this satellite is being taken now (a repeat of the current one keeps a turned-down namesake)
 
     // The server repeats the assignment every minute, usually unchanged. Reconfiguring the radio each time
     // stops reception for a moment and resets the Doppler tracking, so skip an identical config while the
