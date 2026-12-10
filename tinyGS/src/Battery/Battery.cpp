@@ -39,6 +39,17 @@ namespace {
   const uint32_t LOW_SLEEP_S    = 30 * 60;
   const gpio_num_t LT_PLUS_RADIO_VCC = GPIO_NUM_21;
 
+  // Heltec Wireless Stick V3: VBAT - 390k - GPIO1 - 100k - GND (x4.9), switched on by GPIO37 (ADC_Ctrl).
+  // Libraries drive GPIO37 LOW to switch it on; later boards of the V3 family are reported to need HIGH, so the
+  // first reading tries both and keeps the level that gives the higher voltage. Factor to be calibrated.
+  const uint8_t    WS_VBAT_PIN   = 1;
+  const gpio_num_t WS_VBAT_CTRL  = GPIO_NUM_37;
+  const gpio_num_t WS_VEXT       = GPIO_NUM_36;   // OLED power, LOW = on
+  const float      WS_VBAT_SCALE = 4.9f;
+  int8_t wsCtrlLevel = -1;                        // GPIO37 level that switches the divider on, -1 = not known yet
+
+  RTC_DATA_ATTR bool sleepIsStick = false;        // the board that went to protection sleep was the Wireless Stick
+
   RTC_DATA_ATTR bool protectSleep = false; // survives deep sleep: set while the board sleeps to protect the battery
   uint8_t  belowCutoff = 0;
   bool     warned = false;
@@ -128,15 +139,50 @@ namespace {
   const float curveV[] = { 3.30f, 3.50f, 3.60f, 3.70f, 3.80f, 3.90f, 4.00f, 4.10f, 4.20f };
   const int   curveP[] = { 0,     6,     15,    30,    48,    63,    78,    90,    100   };
 
-  float readVbat()
+  float pinMilliVolts(uint8_t pin)
   {
     uint32_t sum = 0;
     for (uint8_t i = 0; i < SAMPLES; i++)
     {
-      sum += analogReadMilliVolts(LT_PLUS_VBAT_PIN);   // calibrated ADC reading in mV
+      sum += analogReadMilliVolts(pin);   // calibrated ADC reading in mV
       delayMicroseconds(500);
     }
-    return (sum / (float)SAMPLES) * LT_PLUS_VBAT_SCALE / 1000.0f;
+    return sum / (float)SAMPLES;
+  }
+
+  float stickPinMv(int level)
+  {
+    pinMode(WS_VBAT_CTRL, OUTPUT);
+    digitalWrite(WS_VBAT_CTRL, level);
+    delay(5);
+    float mv = pinMilliVolts(WS_VBAT_PIN);
+    pinMode(WS_VBAT_CTRL, INPUT);       // divider off between readings (no current from the battery)
+    return mv;
+  }
+
+  float readVbat(bool stick)
+  {
+    if (!stick)
+      return pinMilliVolts(LT_PLUS_VBAT_PIN) * LT_PLUS_VBAT_SCALE / 1000.0f;
+    if (wsCtrlLevel < 0) {
+      float lo = stickPinMv(LOW), hi = stickPinMv(HIGH);
+      wsCtrlLevel = hi > lo ? HIGH : LOW;
+      Serial.printf("Battery (Wireless Stick V3): GPIO1 %.0f mV with GPIO37 LOW, %.0f mV with HIGH; using %s, x%.2f = %.2f V\n",
+                    lo, hi, wsCtrlLevel ? "HIGH" : "LOW", WS_VBAT_SCALE, (hi > lo ? hi : lo) * WS_VBAT_SCALE / 1000.0f);
+      Log::console(PSTR("Battery (Wireless Stick V3): GPIO1 %.0f mV with GPIO37 LOW, %.0f mV with HIGH; using %s, x%.2f = %.2f V"),
+                   lo, hi, wsCtrlLevel ? "HIGH" : "LOW", WS_VBAT_SCALE, (hi > lo ? hi : lo) * WS_VBAT_SCALE / 1000.0f);
+      return (hi > lo ? hi : lo) * WS_VBAT_SCALE / 1000.0f;
+    }
+    return stickPinMv(wsCtrlLevel) * WS_VBAT_SCALE / 1000.0f;
+  }
+
+  bool isStick()
+  {
+#if CONFIG_IDF_TARGET_ESP32S3
+    return ConfigManager::getInstance().getBoard() == HELTEC_WSTICK_V3;
+#else
+    return false;
+#endif
   }
 }
 
@@ -145,7 +191,8 @@ static void protectDeepSleep();
 bool Battery::available()
 {
 #if CONFIG_IDF_TARGET_ESP32S3
-  return ConfigManager::getInstance().getBoard() == LIGHTTRACKER_PLUS_V1;
+  uint8_t b = ConfigManager::getInstance().getBoard();
+  return b == LIGHTTRACKER_PLUS_V1 || b == HELTEC_WSTICK_V3;
 #else
   return false;
 #endif
@@ -162,7 +209,7 @@ void Battery::update()
   if (!available())
     return;
 
-  float v = readVbat();
+  float v = readVbat(isStick());
   // smooth small changes, follow big jumps (battery inserted / removed) immediately
   if (!measured || fabsf(v - vbat) > 0.15f * vbat)
     vbat = v;
@@ -194,8 +241,11 @@ void Battery::update()
       Radio::getInstance().moduleSleep();
     displayTurnOff();
     WiFi.disconnect(true);
-    pinMode(LT_PLUS_RADIO_VCC, OUTPUT);
-    digitalWrite(LT_PLUS_RADIO_VCC, LOW);
+    sleepIsStick = isStick();
+    if (!sleepIsStick) {
+      pinMode(LT_PLUS_RADIO_VCC, OUTPUT);
+      digitalWrite(LT_PLUS_RADIO_VCC, LOW);
+    }
     protectDeepSleep();
   }
 }
@@ -215,8 +265,13 @@ static void protectDeepSleep()
 {
   protectSleep = true;
   esp_sleep_enable_timer_wakeup(1000000ULL * LOW_SLEEP_S);
-  // keep the E22 module unpowered while sleeping
-  gpio_hold_en(LT_PLUS_RADIO_VCC);
+  if (sleepIsStick) {
+    // Wireless Stick: radio already in sleep mode; OLED power (Vext) off
+    pinMode(WS_VEXT, OUTPUT);
+    digitalWrite(WS_VEXT, HIGH);
+    gpio_hold_en(WS_VEXT);
+  } else
+    gpio_hold_en(LT_PLUS_RADIO_VCC);   // keep the E22 module unpowered while sleeping
   gpio_deep_sleep_hold_en();
   Serial.flush();
   esp_deep_sleep_start();
@@ -227,18 +282,21 @@ void Battery::bootCheck()
 #if CONFIG_IDF_TARGET_ESP32S3
   // release the radio VCC pin held low during a protection sleep, so Radio::init() can power the module again
   gpio_hold_dis(LT_PLUS_RADIO_VCC);
+  gpio_hold_dis(WS_VEXT);
   gpio_deep_sleep_hold_dis();
 
   // Only after our own protection sleep: the configuration is not loaded yet (loading it counts the boot for
   // the fail-safe boot loop detection), and RTC memory says this is a LightTracker Plus that went to sleep.
   if (!protectSleep)
     return;
-  float v = readVbat();
+  float v = readVbat(sleepIsStick);
   if (v > NO_BATTERY_V && v < LOW_RESUME_V)
   {
     Serial.printf("Battery %.2f V: still below %.2f V, sleeping %u min to protect it\n", v, LOW_RESUME_V, (unsigned)(LOW_SLEEP_S / 60));
-    pinMode(LT_PLUS_RADIO_VCC, OUTPUT);
-    digitalWrite(LT_PLUS_RADIO_VCC, LOW);
+    if (!sleepIsStick) {
+      pinMode(LT_PLUS_RADIO_VCC, OUTPUT);
+      digitalWrite(LT_PLUS_RADIO_VCC, LOW);
+    }
     protectDeepSleep();
   }
   protectSleep = false;

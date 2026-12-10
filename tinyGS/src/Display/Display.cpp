@@ -59,7 +59,8 @@ bool displaySleeping = false;
 static bool smallOled = false;
 static uint8_t smallPage = 0;
 static unsigned long smallPageAt = 0, smallDrawAt = 0;
-static const uint8_t SMALL_PAGES = 4;
+static const uint8_t SMALL_PAGES = 5;   // the last one (battery) only on boards with a battery reading
+static uint8_t smallPages() { return Battery::available() ? SMALL_PAGES : SMALL_PAGES - 1; }
 static void drawSmall();
 
 void displayInit()
@@ -480,7 +481,7 @@ void displayTurnOff()
 
 void displayNextFrame() {
   if (smallOled) {
-    smallPage = (smallPage + 1) % SMALL_PAGES;
+    smallPage = (smallPage + 1) % smallPages();
     smallPageAt = millis();
     smallDrawAt = 0;
     return;
@@ -493,7 +494,7 @@ void displayNextFrame() {
 static void drawSmall()
 {
   unsigned long now = millis();
-  if (now - smallPageAt > 4000) { smallPage = (smallPage + 1) % SMALL_PAGES; smallPageAt = now; smallDrawAt = 0; }
+  if (now - smallPageAt > 4000) { smallPage = (smallPage + 1) % smallPages(); smallPageAt = now; smallDrawAt = 0; }
   if (smallDrawAt && now - smallDrawAt < 500)
     return;
   smallDrawAt = now ? now : 1;
@@ -534,6 +535,14 @@ static void drawSmall()
       big = true;
       break;
     }
+    case 4:   // battery
+      snprintf(l[0], sizeof(l[0]), "Battery");
+      if (Battery::percent() >= 0 && Battery::voltage() > 2.5f) {
+        snprintf(l[1], sizeof(l[1]), "%.2f V", Battery::voltage());
+        snprintf(l[2], sizeof(l[2]), "%d%%  %.0fC", Battery::percent(), Battery::socTemp());
+      } else
+        snprintf(l[1], sizeof(l[1]), "none");
+      break;
     default: {   // address of the web panel
       String ip = WiFi.localIP().toString();
       int cut = ip.lastIndexOf('.', ip.lastIndexOf('.') - 1);
