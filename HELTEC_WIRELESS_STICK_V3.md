@@ -13,10 +13,11 @@ alınacak.
 | USB | CP2102 seri çip (sürücü gerekebilir) |
 | Ekran | 0.49" OLED, 64×32 |
 | Anten | IPEX (u.FL) soketi |
-| tinyGS kart şablonu | **150–960Mhz - HELTEC LORA32 V3 SX1262** (pinler Heltec LoRa32 V3 ile aynı) |
+| tinyGS kart şablonu | **433MHz HELTEC Wireless Stick V3 SX1262 (64x32 OLED)** (yalnız bu dalın derlemesinde; pinler LoRa32 V3 ile aynı, ekran 64×32) |
 
 Pinler: LoRa NSS 8, SCK 9, MOSI 10, MISO 11, RST 12, BUSY 13, DIO1 14; OLED SDA 17, SCL 18, RST 21; OLED güç (Vext) 36;
-LED 35; düğme 0. tinyGS'in Heltec V3 şablonu bunları zaten kullanıyor ve Vext'i açıyor.
+LED 35; düğme 0. Resmi sürümde bu kart yok: orada **150–960Mhz - HELTEC LORA32 V3 SX1262** seçilir, radyo çalışır ama
+ekran 128×64 sanılıp kesik görünür. Bu dalın derlemesinde Wireless Stick şablonu seçilince ekran 64×32'ye göre çizilir.
 
 ## İlk kurulum (bir kez USB ile)
 
@@ -34,10 +35,22 @@ esptool.py --chip esp32s3 --port /dev/ttyUSB0 --baud 921600 write_flash 0x0 fact
 
 1. Kart "My TinyGS" adında bir WiFi erişim noktası açar; bağlanıp yapılandırma sayfasına gir.
 2. İstasyon adı ve şifre, WiFi, MQTT kullanıcı/şifre (tinyGS Telegram botundan), enlem/boylam/yükseklik gir.
-3. Kart olarak **150–960Mhz - HELTEC LORA32 V3 SX1262** seç.
+3. Kart olarak **433MHz HELTEC Wireless Stick V3 SX1262 (64x32 OLED)** seç (resmi sürümü denerken: HELTEC LORA32 V3).
 4. Kaydet, kart yeniden başlar ve sunucuya bağlanır.
 
 Bundan sonraki güncellemeler web arayüzünden: **Update from GitHub** (bu kartın kendi klasöründen indirir).
+
+## Ekran (64×32)
+
+Ekran 3 satır gösterir ve her 4 saniyede bir sonraki sayfaya geçer; PRG düğmesine kısa basınca hemen geçer
+(ekran uyuyorsa ilk basış yalnız uyandırır):
+
+1. Dinlenen uydu, `L`/`F` (LoRa/FSK) ve frekans, uydunun yükseklik ve azimutu
+2. Son paketin saati, RSSI, CRC durumu
+3. Saat (büyük yazı) ve MQTT bağlantısı
+4. Web panel IP adresi (iki satıra bölünmüş)
+
+Açılışta, AP kipinde ve bağlanırken kısaltılmış ekranlar çıkar. Gündüz/gece ters çevirme ayarı burada da geçerli.
 
 ## LightTracker'dan geçerken dikkat
 

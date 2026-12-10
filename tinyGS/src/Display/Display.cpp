@@ -54,13 +54,24 @@ uint8_t oldOledBright = -1; // to force brightness update on first run
 unsigned long displayLastWake = 0;
 bool displaySleeping = false;
 
+// Heltec Wireless Stick V3: 0.49" 64x32 OLED. The 128x64 frames do not fit, so a few compact pages are drawn
+// instead (2 times a second, next page every 4 s or on a button press).
+static bool smallOled = false;
+static uint8_t smallPage = 0;
+static unsigned long smallPageAt = 0, smallDrawAt = 0;
+static const uint8_t SMALL_PAGES = 4;
+static void drawSmall();
+
 void displayInit()
 {
   board_t board;
    if (!ConfigManager::getInstance().getBoardConfig(board))
     return;
   
-  display = new SSD1306(board.OLED__address, board.OLED__SDA, board.OLED__SCL);
+#if CONFIG_IDF_TARGET_ESP32S3
+  smallOled = ConfigManager::getInstance().getBoard() == HELTEC_WSTICK_V3;
+#endif
+  display = new SSD1306(board.OLED__address, board.OLED__SDA, board.OLED__SCL, smallOled ? GEOMETRY_64_32 : GEOMETRY_128_64);
 
   ui = new OLEDDisplayUi(display);
   ui->setTargetFPS(60);
@@ -73,7 +84,7 @@ void displayInit()
   ui->setOverlays(overlays, overlaysCount);
 
   #if CONFIG_IDF_TARGET_ESP32S3                                      // Heltec Lora 32 V3 patch to enable Vext that power OLED
-  if (ConfigManager::getInstance().getBoard()== HELTEC_LORA32_V3 ) { 
+  if (ConfigManager::getInstance().getBoard()== HELTEC_LORA32_V3 || ConfigManager::getInstance().getBoard() == HELTEC_WSTICK_V3) { 
       pinMode (36, OUTPUT); 
       digitalWrite(36, LOW);
       }
@@ -89,7 +100,10 @@ void displayInit()
   }
 
   /* ui init() also initialises the underlying display */
-  ui->init();
+  if (smallOled)
+    display->init();
+  else
+    ui->init();
 
   if (ConfigManager::getInstance().getFlipOled())
     display->flipScreenVertically();
@@ -312,6 +326,17 @@ void drawFrame8(OLEDDisplay *display, OLEDDisplayUiState* state, int16_t x, int1
 void displayShowConnected()
 {
   display->clear();
+  if (smallOled) {
+    display->setFont(ArialMT_Plain_10);
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
+    display->drawString(0, 0, "OTP " + String(mqttCredentials.getOTPCode()));
+    String ip = WiFi.localIP().toString();
+    int cut = ip.lastIndexOf('.', ip.lastIndexOf('.') - 1);   // "192.168." / "1.23"
+    display->drawString(0, 11, ip.substring(0, cut + 1));
+    display->drawString(0, 21, ip.substring(cut + 1));
+    display->display();
+    return;
+  }
   display->drawXbm(34, 0 , WiFi_Logo_width, WiFi_Logo_height, WiFi_Logo_bits);
   display->setTextAlignment(TEXT_ALIGN_CENTER);
   display->drawString(64 , 34 , "WiFi:" + String(ConfigManager::getInstance().getWiFiSSID()));
@@ -322,6 +347,16 @@ void displayShowConnected()
 
 void displayShowInitialCredits()
 {
+  if (smallOled) {
+    display->clear();
+    display->setFont(ArialMT_Plain_16);
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
+    display->drawString(0, 0, "tinyGS");
+    display->setFont(ArialMT_Plain_10);
+    display->drawString(0, 20, String(status.version));
+    display->display();
+    return;
+  }
   display->setFont(ArialMT_Plain_16);
   display->setTextAlignment(TEXT_ALIGN_LEFT);
   display->drawString(0,5,"tinyGS");
@@ -336,6 +371,15 @@ void displayShowInitialCredits()
 void displayShowApMode()
 {
   display->clear();
+  if (smallOled) {
+    display->setFont(ArialMT_Plain_10);
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
+    display->drawString(0, 0, "Setup WiFi:");
+    display->drawString(0, 11, String(ConfigManager::getInstance().getThingName()));
+    display->drawString(0, 21, "192.168.4.1");
+    display->display();
+    return;
+  }
   display->setFont(ArialMT_Plain_10);
   display->setTextAlignment(TEXT_ALIGN_LEFT);
   display->drawString(0, 6,"Connect to AP:");
@@ -348,6 +392,16 @@ void displayShowApMode()
 void displayShowStaMode(bool ap)
 {
   display->clear();
+  if (smallOled) {
+    display->setFont(ArialMT_Plain_10);
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
+    display->drawString(0, 0, "WiFi...");
+    display->drawString(0, 11, String(ConfigManager::getInstance().getWiFiSSID()));
+    if (ap)
+      display->drawString(0, 21, "AP on");
+    display->display();
+    return;
+  }
   display->drawXbm(34, 0 , WiFi_Logo_width, WiFi_Logo_height, WiFi_Logo_bits);
   display->setTextAlignment(TEXT_ALIGN_CENTER);
   display->drawString(64 , 35 , "Connecting " + String(ConfigManager::getInstance().getWiFiSSID()));
@@ -389,7 +443,10 @@ void displayUpdate()
         return;
     }
     // Update the UI if screen is on
-    ui->update();
+    if (smallOled)
+      drawSmall();
+    else
+      ui->update();
   }
 }
 
@@ -420,6 +477,87 @@ void displayTurnOff()
 }
 
 void displayNextFrame() {
+  if (smallOled) {
+    smallPage = (smallPage + 1) % SMALL_PAGES;
+    smallPageAt = millis();
+    smallDrawAt = 0;
+    return;
+  }
   if (ui)
     ui->nextFrame();
+}
+
+// Compact pages for the 64x32 OLED: 3 lines of ArialMT_Plain_10 (about 11 characters each)
+static void drawSmall()
+{
+  unsigned long now = millis();
+  if (now - smallPageAt > 4000) { smallPage = (smallPage + 1) % SMALL_PAGES; smallPageAt = now; smallDrawAt = 0; }
+  if (smallDrawAt && now - smallDrawAt < 500)
+    return;
+  smallDrawAt = now ? now : 1;
+
+  char l[3][24] = {"", "", ""};
+  bool big = false;   // page 2: the clock in the larger font
+  switch (smallPage)
+  {
+    case 0:   // what the radio listens to
+      if (!status.radio_ready) {
+        snprintf(l[0], sizeof(l[0]), "Radio error");
+        snprintf(l[1], sizeof(l[1]), "Check board");
+        break;
+      }
+      snprintf(l[0], sizeof(l[0]), "%.11s", status.modeminfo.satellite);
+      snprintf(l[1], sizeof(l[1]), "%s %.3f", strcmp(status.modeminfo.modem_mode, "LoRa") == 0 ? "L" : "F", status.modeminfo.frequency);
+      if (status.modeminfo.tle[0] != 0)
+        snprintf(l[2], sizeof(l[2]), "El%.0f Az%.0f", status.tle.dSatEL, status.tle.dSatAZ);
+      break;
+    case 1:   // last packet
+      if (status.lastPacketInfo.unix_time == 0) {
+        snprintf(l[0], sizeof(l[0]), "No packet");
+        snprintf(l[1], sizeof(l[1]), "yet");
+      } else {
+        struct tm t;
+        localtime_r(&status.lastPacketInfo.unix_time, &t);
+        snprintf(l[0], sizeof(l[0]), "Rx %02d:%02d", t.tm_hour, t.tm_min);
+        snprintf(l[1], sizeof(l[1]), "%.0fdBm", status.lastPacketInfo.rssi);
+        snprintf(l[2], sizeof(l[2]), "%s", status.lastPacketInfo.crc_error ? "CRC error" : "CRC ok");
+      }
+      break;
+    case 2: {   // clock and connection
+      time_t tt = time(NULL);
+      struct tm t;
+      localtime_r(&tt, &t);
+      snprintf(l[0], sizeof(l[0]), "%02d:%02d", t.tm_hour, t.tm_min);
+      snprintf(l[2], sizeof(l[2]), "MQTT %s", status.mqtt_connected ? "ok" : "--");
+      big = true;
+      break;
+    }
+    default: {   // address of the web panel
+      String ip = WiFi.localIP().toString();
+      int cut = ip.lastIndexOf('.', ip.lastIndexOf('.') - 1);
+      snprintf(l[0], sizeof(l[0]), "Web panel");
+      snprintf(l[1], sizeof(l[1]), "%s", ip.substring(0, cut + 1).c_str());
+      snprintf(l[2], sizeof(l[2]), "%s", ip.substring(cut + 1).c_str());
+      break;
+    }
+  }
+  display->clear();
+  display->setTextAlignment(TEXT_ALIGN_LEFT);
+  if (big) {
+    display->setFont(ArialMT_Plain_16);
+    display->drawString(0, 0, l[0]);
+    display->setFont(ArialMT_Plain_10);
+  } else {
+    display->setFont(ArialMT_Plain_10);
+    display->drawString(0, 0, l[0]);
+    display->drawString(0, 11, l[1]);
+  }
+  display->drawString(0, 21, l[2]);
+  if (ConfigManager::getInstance().getDayNightOled()) {
+    time_t tt = time(NULL);
+    struct tm t;
+    localtime_r(&tt, &t);
+    if (t.tm_hour < 6 || t.tm_hour > 18) display->normalDisplay(); else display->invertDisplay();
+  }
+  display->display();
 }
