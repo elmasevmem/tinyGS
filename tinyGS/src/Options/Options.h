@@ -29,6 +29,8 @@ namespace Options {
     // foffHz is used instead (crystal error of this board, measured by comparing packets with other stations)
     bool    localFoff = false;
     int16_t foffHz = 0;
+    // battery voltage = ADC pin voltage x batScale; 0 = the board's default factor
+    float   batScale = 0;
   };
 
   void load();

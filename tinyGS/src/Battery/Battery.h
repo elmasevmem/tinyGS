@@ -14,6 +14,11 @@ namespace Battery {
   float voltage();     // battery voltage in V, 0 if not available / not measured yet
   int   percent();     // estimated Li-ion charge 0-100, -1 if not available
   float socTemp();     // ESP32 internal temperature in degrees C
+  // calibration: battery voltage = ADC pin voltage x scale(); Station options can set the factor
+  float pinMilliVolts();   // ADC pin voltage of the last reading
+  float scale();           // factor in use
+  float defaultScale();    // the board's default factor
+  void  remeasure();       // measure again at once (after a calibration change), without smoothing
 
   // Low battery protection (LightTracker Plus): below 3.40 V a warning, below 3.30 V (two readings in a row)
   // the history is saved, the radio, OLED and WiFi are turned off and the board deep-sleeps. It wakes every

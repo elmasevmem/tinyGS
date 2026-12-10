@@ -128,6 +128,8 @@ namespace {
   const float curveV[] = { 3.30f, 3.50f, 3.60f, 3.70f, 3.80f, 3.90f, 4.00f, 4.10f, 4.20f };
   const int   curveP[] = { 0,     6,     15,    30,    48,    63,    78,    90,    100   };
 
+  float lastPinMv = 0;
+
   float readVbat()
   {
     uint32_t sum = 0;
@@ -136,7 +138,8 @@ namespace {
       sum += analogReadMilliVolts(LT_PLUS_VBAT_PIN);   // calibrated ADC reading in mV
       delayMicroseconds(500);
     }
-    return (sum / (float)SAMPLES) * LT_PLUS_VBAT_SCALE / 1000.0f;
+    lastPinMv = sum / (float)SAMPLES;
+    return lastPinMv * Battery::scale() / 1000.0f;
   }
 }
 
@@ -287,6 +290,27 @@ bool Battery::historyPoint(size_t i, uint32_t& epoch, uint16_t& mv)
 uint32_t Battery::historyInterval()
 {
   return HIST_INTERVAL_S;
+}
+
+float Battery::defaultScale()
+{
+  return LT_PLUS_VBAT_SCALE;
+}
+
+float Battery::scale()
+{
+  float f = Options::get().batScale;
+  return (f >= 1.0f && f <= 20.0f) ? f : defaultScale();
+}
+
+float Battery::pinMilliVolts()
+{
+  return lastPinMv;
+}
+
+void Battery::remeasure()
+{
+  measured = false;   // update() measures at once and takes the value without smoothing
 }
 
 float Battery::socTemp()
