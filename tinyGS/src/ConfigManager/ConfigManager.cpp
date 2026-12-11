@@ -523,12 +523,15 @@ void ConfigManager::handleRefreshConsole()
   server.sendHeader(F("Expires"), F("-1"));
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, F("text/plain"), "");
-  server.sendContent(String((uint8_t)Log::getLogIdx()) + "\n");
-  if (counter != Log::getLogIdx())
+  // the index is read once: lines logged while this answer is sent (another task logs at the same time) come
+  // with the next request; sending them now too showed them twice (the next request starts from this index)
+  uint8_t endIdx = (uint8_t)Log::getLogIdx();
+  server.sendContent(String(endIdx) + "\n");
+  if (counter != endIdx)
   {
     if (!counter)
     {
-      counter = Log::getLogIdx();
+      counter = endIdx;
     }
     // lines collected and sent in chunks of about 1.4 KB: one write per line (up to 256 after a page load) kept
     // the main loop busy long enough to lose the MQTT connection (15 s keep-alive)
@@ -555,7 +558,7 @@ void ConfigManager::handleRefreshConsole()
       {
         counter++;
       } // Skip log index 0 as it is not allowed
-    } while (counter != Log::getLogIdx());
+    } while (counter != endIdx);
     if (out.length())
       server.sendContent(out);
   }
