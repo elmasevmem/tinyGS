@@ -101,7 +101,7 @@ function clC(l){var m=l.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d |^\(\+\d+s\)
 function clAdd(t,l){var m=l.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d |^\(\+\d+s\) /,''),d;
  if(/^-{20,}\s*$/.test(m))return;
  var hx=m.match(/^((?:[0-9A-F]{2} ){1,16})\s*(.*)$/);
- if(hx&&/^([0-9A-F]{2} ){4}|^([0-9A-F]{2} ?){1,3}$/.test(m)){var b=t.lastChild;if(!b||b.className!='hx'){b=document.createElement('div');b.className='hx';t.appendChild(b);}
+ if(hx&&/^([0-9A-F]{2} ){4}|^([0-9A-F]{2} ){1,3} {2,}|^([0-9A-F]{2} ?){1,3}$/.test(m)){var b=t.lastChild;if(!b||b.className!='hx'){b=document.createElement('div');b.className='hx';t.appendChild(b);}
   d=document.createElement('div');d.innerHTML='<span>'+clE((hx[1].trim()+'                                                ').substr(0,47))+'</span><span class="ha">  '+clE(hx[2])+'</span>';b.appendChild(d);return;}
  var k=clC(l);d=document.createElement('div');if(k)d.className=k;d.textContent=l;t.appendChild(d);}
 function clE(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
