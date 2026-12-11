@@ -1,5 +1,8 @@
 #include "ConsoleLog.h"
 #include <LittleFS.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include "../Storage/Storage.h"
 
 namespace {
@@ -66,10 +69,69 @@ static bool repeatedRetune(const char* l)
   return same;
 }
 
+// A received packet takes 5 lines on the dashboard (satellite position, RSSI/SNR/frequency error, the packet
+// line); in flash it is one line, e.g.
+//   PKT Tianqi (LoRa SF9 500 kHz @ 400.4475 MHz) el 17.5 az 349 1234 km | 100 B CRC ok | RSSI -117 SNR -3.2 FE -10158
+// Returns true when the line is not to be written as it is; out gets the line to write instead (or "").
+static bool compactPacket(const char* l, char* out, size_t outSize)
+{
+  static char sat[96] = "";            // "<name> (<mode ...>) el E az A D km"
+  static char sig[64] = "";            // "RSSI r SNR s FE f"
+  static bool pending = false;         // position and signal seen, no packet line yet
+  out[0] = 0;
+  const char* p;
+  if ((p = strstr(l, "] Satellite: ")) != nullptr) {
+    p += 13;
+    const char* e = strstr(p, "), ");
+    float km = 0, el = 0, az = 0;
+    if (e && sscanf(e + 3, "%f km away, elevation %f deg, azimuth %f deg", &km, &el, &az) == 3)
+      snprintf(sat, sizeof(sat), "%.*s) el %.1f az %.0f %.0f km", (int)(e - p), p, el, az, km);
+    else
+      snprintf(sat, sizeof(sat), "%s", p);
+    sig[0] = 0;
+    pending = false;
+    return true;
+  }
+  if (strstr(l, "] RSSI:") && strstr(l, "SNR:")) {
+    const char* r = strstr(l, "RSSI:");
+    const char* n = strstr(l, "SNR:");
+    const char* f = strstr(l, "Frequency error:");
+    snprintf(sig, sizeof(sig), "RSSI %.1f SNR %.2f FE %.0f", atof(r + 5), atof(n + 4), f ? atof(f + 16) : 0.0);
+    pending = true;
+    return true;
+  }
+  if (strncmp(l, "Packet (", 8) == 0) {
+    // "Packet (N bytes, CRC ok):" (LoRa) or "Packet (N bytes):" (FSK, the CRC check lines follow)
+    char crc[48] = "";
+    const char* c = strstr(l, "bytes, ");
+    const char* e = c ? strchr(c, ')') : nullptr;
+    if (c && e)
+      snprintf(crc, sizeof(crc), " %.*s", (int)(e - c - 7), c + 7);
+    snprintf(out, outSize, "PKT %s | %d B%s | %s", sat, atoi(l + 8), crc, sig);
+    pending = false;
+    return true;
+  }
+  if (pending && (strstr(l, "Error CRC filtered") || strstr(l, "] CRC error!"))) {
+    snprintf(out, outSize, "PKT %s | CRC error%s | %s", sat, strstr(l, "filtered") ? " (filtered, not sent)" : "", sig);
+    pending = false;
+    return true;
+  }
+  if (strcmp(l, "CRC Check not performed") == 0 ||
+      (strncmp(l, "Update from GitHub: ", 20) == 0 && strchr(l, '%') && strlen(l) <= 26))
+    return true;   // repeats the line before it; download progress
+  return false;
+}
+
 void ConsoleLog::add(const char* line)
 {
   if (hexDumpLine(line) || repeatedRetune(line))
     return;
+  char compact[200];
+  if (compactPacket(line, compact, sizeof(compact))) {
+    if (!compact[0])
+      return;
+    line = compact;
+  }
   char head[24];
   time_t now = time(NULL);
   if (now > 1600000000) {
