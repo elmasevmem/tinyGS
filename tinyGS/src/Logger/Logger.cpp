@@ -335,35 +335,20 @@ void Log::log_packet(uint8_t *packet, size_t size){
 }
 
 void Log::log_packet_hex(uint8_t *packet, size_t size){
-  //Print out Packet Data in Hex form
-  const int bytes_per_line=32;
-  const int longLinea=bytes_per_line*2;
-  char cadena[longLinea+1];
-  int j=0; int k=0;
-  //Log::console(PSTR("Logging packet..."));
-  for (int i=0;i<size;i++){
-      j=2*(i%bytes_per_line); //Index for the Hex Data
-      k=(i%bytes_per_line); //Index for the written byte in line
-      //Preparation of the Hex data line
-      sprintf(cadena + j, "%02X", packet[i]);
-      //Check for end of line or end of packet
-      if ((k==bytes_per_line-1) || i==size-1) {
-        //If end of packet fill in with spaces
-        if (i==size-1){
-          int m=0;
-          //Add spaces until complete Hex Data Linea
-          for (m=j+2;m<(longLinea);m+=2){
-            sprintf(cadena + m, "  ");
-          }
-          int n=0;
-        }
-        cadena[longLinea]=0;
-        //Final Data Line print on screen
-        Log::consoleAsync(PSTR("%s"),cadena);
-        cadena[0]=0;
-        }
+  // Packet bytes as 16 per line with their ASCII, as the other packet dumps: the dashboard console shows them
+  // as one block, and they are not written to the flash console log
+  char line[16 * 3 + 2 + 16 + 1];
+  for (size_t i = 0; i < size; i += 16) {
+    size_t n = size - i < 16 ? size - i : 16;
+    int p = 0;
+    for (size_t k = 0; k < 16; k++)
+      p += k < n ? sprintf(line + p, "%02X ", packet[i + k]) : sprintf(line + p, "   ");
+    line[p++] = ' ';
+    for (size_t k = 0; k < n; k++)
+      line[p++] = (packet[i + k] >= 32 && packet[i + k] < 127) ? (char)packet[i + k] : '.';
+    line[p] = 0;
+    Log::consoleAsync(PSTR("%s"), line);
   }
-  Log::consoleAsync(PSTR(" "));
 }
 
 void Log::log_packet_ax25(uint8_t *packet, size_t size){
