@@ -696,8 +696,10 @@ uint8_t Radio::listen()
 
   // where the satellite was (from its orbit data, recomputed every 1-4 s)
   if (status.modeminfo.tle[0] != 0)
-    Log::consoleAsync(PSTR("[%s] Satellite: %.0f km away, elevation %.1f deg, azimuth %.1f deg, altitude %.0f km"),
-                      moduleNameString, status.tle.dSatRange, status.tle.dSatEL, status.tle.dSatAZ, status.tle.dSatALT);
+    Log::consoleAsync(PSTR("[%s] Satellite: %s, %.0f km away, elevation %.1f deg, azimuth %.1f deg, altitude %.0f km"),
+                      moduleNameString, status.modeminfo.satellite, status.tle.dSatRange, status.tle.dSatEL, status.tle.dSatAZ, status.tle.dSatALT);
+  else
+    Log::consoleAsync(PSTR("[%s] Satellite: %s"), moduleNameString, status.modeminfo.satellite);
 
   // print RSSI (Received Signal Strength Indicator) - use async to avoid blocking
   Log::consoleAsync(PSTR("[%s] RSSI:\t\t%f dBm\n[%s] SNR:\t\t%f dB\n[%s] Frequency error:\t%f Hz"),
