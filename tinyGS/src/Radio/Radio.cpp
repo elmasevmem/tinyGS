@@ -695,11 +695,20 @@ uint8_t Radio::listen()
   status.lastPacketInfo.frequencyerror = newPacketInfo.frequencyerror;
 
   // where the satellite was (from its orbit data, recomputed every 1-4 s)
-  if (status.modeminfo.tle[0] != 0)
-    Log::consoleAsync(PSTR("[%s] Satellite: %s, %.0f km away, elevation %.1f deg, azimuth %.1f deg, altitude %.0f km"),
-                      moduleNameString, status.modeminfo.satellite, status.tle.dSatRange, status.tle.dSatEL, status.tle.dSatAZ, status.tle.dSatALT);
-  else
-    Log::consoleAsync(PSTR("[%s] Satellite: %s"), moduleNameString, status.modeminfo.satellite);
+  {
+    // mode and the frequency listened at (satellite frequency + offset + Doppler), e.g. "LoRa SF9 500 kHz @ 400.4475 MHz"
+    char how[64];
+    double mhz = (status.modeminfo.frequency * 1000000 + (status.modeminfo.freqOffset + status.tle.freqDoppler)) / 1000000;
+    if (strcmp(status.modeminfo.modem_mode, "LoRa") == 0)
+      snprintf(how, sizeof(how), "LoRa SF%u %g kHz @ %.4f MHz", (unsigned)status.modeminfo.sf, status.modeminfo.bw, mhz);
+    else
+      snprintf(how, sizeof(how), "%s %g kbps @ %.4f MHz", status.modeminfo.modem_mode, status.modeminfo.bitrate, mhz);
+    if (status.modeminfo.tle[0] != 0)
+      Log::consoleAsync(PSTR("[%s] Satellite: %s (%s), %.0f km away, elevation %.1f deg, azimuth %.1f deg, altitude %.0f km"),
+                        moduleNameString, status.modeminfo.satellite, how, status.tle.dSatRange, status.tle.dSatEL, status.tle.dSatAZ, status.tle.dSatALT);
+    else
+      Log::consoleAsync(PSTR("[%s] Satellite: %s (%s)"), moduleNameString, status.modeminfo.satellite, how);
+  }
 
   // print RSSI (Received Signal Strength Indicator) - use async to avoid blocking
   Log::consoleAsync(PSTR("[%s] RSSI:\t\t%f dBm\n[%s] SNR:\t\t%f dB\n[%s] Frequency error:\t%f Hz"),
