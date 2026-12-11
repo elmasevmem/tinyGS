@@ -384,6 +384,22 @@ float Battery::pinMilliVolts()
   return lastPinMv;
 }
 
+// A calibration divides the multimeter reading by the pin voltage. One reading (64 samples in 32 ms) varies by
+// about 1 % with the WiFi and radio current, which became a 1 % error in the factor; 16 of them are averaged.
+float Battery::pinMilliVoltsAvg()
+{
+  if (!available())
+    return 0;
+  bool stick = isStick();
+  float sum = 0;
+  for (int i = 0; i < 16; i++) {
+    sum += stick ? stickPinMv(wsCtrlLevel < 0 ? LOW : wsCtrlLevel) : ::pinMilliVolts(LT_PLUS_VBAT_PIN);
+    delay(20);
+  }
+  lastPinMv = sum / 16;
+  return lastPinMv;
+}
+
 void Battery::remeasure()
 {
   measured = false;   // update() measures at once and takes the value without smoothing

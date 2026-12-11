@@ -807,8 +807,9 @@ void ConfigManager::handleOptions()
       String mv = server.arg("batv"), fs = server.arg("batf");
       mv.replace(',', '.');
       fs.replace(',', '.');
-      float pin = Battery::pinMilliVolts();
-      if (mv.length() && mv.toFloat() > 2.5f && mv.toFloat() < 5.0f && pin > 100) {
+      bool calib = mv.length() && mv.toFloat() > 2.5f && mv.toFloat() < 5.0f;
+      float pin = calib ? Battery::pinMilliVoltsAvg() : Battery::pinMilliVolts();
+      if (calib && pin > 100) {
         v.batScale = mv.toFloat() / (pin / 1000.0f);   // multimeter reading / ADC pin voltage
         Log::console(PSTR("Battery calibration: %.3f V measured, %.0f mV at the ADC pin -> factor %.3f (default %.3f)"),
                      mv.toFloat(), pin, v.batScale, Battery::defaultScale());

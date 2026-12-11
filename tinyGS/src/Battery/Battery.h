@@ -16,6 +16,7 @@ namespace Battery {
   float socTemp();     // ESP32 internal temperature in degrees C
   // calibration: battery voltage = ADC pin voltage x scale(); Station options can set the factor
   float pinMilliVolts();   // ADC pin voltage of the last reading
+  float pinMilliVoltsAvg();   // ADC pin voltage measured now, 16 readings averaged (~1 s), for a calibration
   float scale();           // factor in use
   float defaultScale();    // the board's default factor
   void  remeasure();       // measure again at once (after a calibration change), without smoothing
