@@ -768,6 +768,8 @@ void MQTT_Client::restoreAssignment()
   if (restoreChecked || !status.radio_ready || time(NULL) < 1600000000)
     return;
   restoreChecked = true;
+  if (!Options::get().horizonMask)
+    return;   // smart selection off: the station waits for the server's assignment, as the stock firmware does
   SavedAssignment& a = savedAssignment;
   if (a.magic != SAVED_MAGIC || a.len == 0 || a.len > sizeof(a.payload) || a.sum != savedSum(a.payload, a.len))
     return;
