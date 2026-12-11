@@ -665,6 +665,17 @@ uint8_t Radio::listen()
     return 4;
   }
 
+  // an interrupt with no packet (0 bytes), e.g. right after the radio is retuned to another satellite: the
+  // RSSI/SNR read then are not of a packet (-53 dBm, +4 dB, 0 Hz), so nothing is recorded
+  if (state == RADIOLIB_ERR_NONE && respLen == 0)
+  {
+    Log::consoleAsync(PSTR("[%s] Interrupt without a packet (0 bytes), ignored"), moduleNameString);
+    delete[] respFrame;
+    delete[] respFrame_raw;
+    startRx();
+    return 4;
+  }
+
   status.modeminfolastpckt = status.modeminfo;
   if (status.tle.freqDoppler!=0)  status.lastPacketInfo.freqDoppler = status.tle.freqDoppler; else status.lastPacketInfo.freqDoppler =0;
 
