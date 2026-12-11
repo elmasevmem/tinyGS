@@ -61,8 +61,9 @@ public:
   static void applyFreqOffset();        // server or Station options value into status.modeminfo.freqOffset
   static bool serverFreqOffsetKnown(float* hz);
   // name of the satellite a received packet comes from: the assignment's name, or for the Tianqi constellation
-  // (one assignment "Tianqi" for all of them, on shared frequencies) "Tianqi-N" from the packet header
-  static const char* packetSat(const uint8_t* raw, size_t len);   // has the server sent a "foff" since the start, and its value
+  // (one assignment "Tianqi" for all of them, on shared frequencies) "Tianqi-N" from the header of a packet
+  // that passed its CRC (a damaged one gives numbers such as 113 or 211)
+  static const char* packetSat(const uint8_t* raw, size_t len, bool crcOk);  // crcOk false: the assignment's name   // has the server sent a "foff" since the start, and its value
   static bool positionNow(const uint8_t* tle, double& az, double& el);
   // how many of the next minutes (from now, 1-minute steps, at most maxMinutes) the satellite stays inside the
   // horizon mask; 0 when it is not in view now or there is no orbit data

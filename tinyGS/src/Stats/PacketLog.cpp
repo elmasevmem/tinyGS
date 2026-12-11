@@ -201,7 +201,7 @@ void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint
   h.ferr = status.lastPacketInfo.frequencyerror;
   h.mode = strcmp(status.modeminfo.modem_mode, "LoRa") == 0 ? 0 : 1;
   h.flags = flags;
-  strncpy(h.sat, Radio::packetSat(raw, rawLen), sizeof(h.sat));
+  strncpy(h.sat, Radio::packetSat(raw, rawLen, !(flags & PacketLog::CRC_ERROR)), sizeof(h.sat));
   h.rawLen = rawLen;
   h.dataLen = same ? 0xFFFF : dataLen;
 
