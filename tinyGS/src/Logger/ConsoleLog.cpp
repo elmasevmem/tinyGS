@@ -84,8 +84,13 @@ static bool compactPacket(const char* l, char* out, size_t outSize)
     p += 13;
     const char* e = strstr(p, "), ");
     float km = 0, el = 0, az = 0;
-    if (e && sscanf(e + 3, "%f km away, elevation %f deg, azimuth %f deg", &km, &el, &az) == 3)
-      snprintf(sat, sizeof(sat), "%.*s) el %.1f az %.0f %.0f km", (int)(e - p), p, el, az, km);
+    // "assigned Tianqi 1234 km away": a Tianqi named from its packet, the position is the assigned one's
+    const char* q = e ? e + 3 : nullptr;
+    bool assigned = q && strncmp(q, "assigned Tianqi ", 16) == 0;
+    if (assigned)
+      q += 16;
+    if (q && sscanf(q, "%f km away, elevation %f deg, azimuth %f deg", &km, &el, &az) == 3)
+      snprintf(sat, sizeof(sat), "%.*s) %sel %.1f az %.0f %.0f km", (int)(e - p), p, assigned ? "assigned " : "", el, az, km);
     else
       snprintf(sat, sizeof(sat), "%s", p);
     sig[0] = 0;

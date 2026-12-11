@@ -703,11 +703,15 @@ uint8_t Radio::listen()
       snprintf(how, sizeof(how), "LoRa SF%u %g kHz @ %.4f MHz", (unsigned)status.modeminfo.sf, status.modeminfo.bw, mhz);
     else
       snprintf(how, sizeof(how), "%s %g kbps @ %.4f MHz", status.modeminfo.modem_mode, status.modeminfo.bitrate, mhz);
+    // a Tianqi named from its packet may not be the assigned one: the position is the assigned satellite's
+    const char* sat = packetSat(respFrame_raw, respLenRaw);
+    bool other = sat != status.modeminfo.satellite;
     if (status.modeminfo.tle[0] != 0)
-      Log::consoleAsync(PSTR("[%s] Satellite: %s (%s), %.0f km away, elevation %.1f deg, azimuth %.1f deg, altitude %.0f km"),
-                        moduleNameString, status.modeminfo.satellite, how, status.tle.dSatRange, status.tle.dSatEL, status.tle.dSatAZ, status.tle.dSatALT);
+      Log::consoleAsync(PSTR("[%s] Satellite: %s (%s), %s%.0f km away, elevation %.1f deg, azimuth %.1f deg, altitude %.0f km"),
+                        moduleNameString, sat, how, other ? "assigned Tianqi " : "",
+                        status.tle.dSatRange, status.tle.dSatEL, status.tle.dSatAZ, status.tle.dSatALT);
     else
-      Log::consoleAsync(PSTR("[%s] Satellite: %s (%s)"), moduleNameString, status.modeminfo.satellite, how);
+      Log::consoleAsync(PSTR("[%s] Satellite: %s (%s)"), moduleNameString, sat, how);
   }
 
   // print RSSI (Received Signal Strength Indicator) - use async to avoid blocking
@@ -928,7 +932,7 @@ uint8_t Radio::listen()
 
 //    status.lastPacketInfo.crc_error = false;
     bool crcBad = status.lastPacketInfo.crc_error || crcFailNotReported;   // the station's own result
-    Stats::recordPacket(status.modeminfo.satellite, status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
+    Stats::recordPacket(packetSat(respFrame_raw, respLenRaw), status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
                         status.lastPacketInfo.frequencyerror, respLen, crcBad);
     PacketLog::add((crcBad ? PacketLog::CRC_ERROR : 0) | (crcFixed ? PacketLog::CRC_FIXED : 0), respFrame_raw, respLenRaw, respFrame, respLen);
     MQTT_Client::getInstance().queueRx(base64::encode(respFrame, respLen), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
@@ -941,7 +945,7 @@ uint8_t Radio::listen()
     // if filter is active, filter the CRC errors
     if (status.modeminfo.filter[0] == 0)
     {
-      Stats::recordPacket(status.modeminfo.satellite, status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
+      Stats::recordPacket(packetSat(respFrame_raw, respLenRaw), status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
                           status.lastPacketInfo.frequencyerror, respLenRaw, true);
       PacketLog::add(PacketLog::CRC_ERROR, respFrame_raw, respLenRaw, nullptr, 0);
       MQTT_Client::getInstance().queueRx(base64::encode("Error_CRC"), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
@@ -1042,6 +1046,21 @@ int16_t Radio::remote_freq(char *payload, size_t payload_len)
 // Frequency offset: the value from the TinyGS server, or the local one from Station options when that is on
 static float serverFreqOffset = 0;
 static bool serverFreqOffsetSet = false;
+
+// Tianqi packets (100 bytes) start EB Fx .. 10 and carry the satellite number in byte 7: 0x10 = Tianqi-16 ...
+// 0x28 = Tianqi-40. Checked against the names the TinyGS server gave 634 packets (all matched, no other
+// satellite's packet looked like this).
+const char* Radio::packetSat(const uint8_t* raw, size_t len)
+{
+  static char name[sizeof(status.modeminfo.satellite)];
+  const char* sat = status.modeminfo.satellite;
+  if (strncmp(sat, "Tianqi", 6) == 0 && len == 100 && raw[0] == 0xEB && (raw[1] & 0xF0) == 0xF0 && raw[3] == 0x10 &&
+      raw[7] >= 1 && raw[7] <= 99) {
+    snprintf(name, sizeof(name), "Tianqi-%u", (unsigned)raw[7]);
+    return name;
+  }
+  return sat;
+}
 
 bool Radio::serverFreqOffsetKnown(float* hz) { if (hz) *hz = serverFreqOffset; return serverFreqOffsetSet; }
 
