@@ -653,8 +653,19 @@ uint8_t Radio::listen()
  newPacketInfo.snr = radioHal->getSNR();
  newPacketInfo.frequencyerror = radioHal->getFrequencyError();
  
-  // check if the packet info is exactly the same as the last one
-  if (newPacketInfo.rssi == status.lastPacketInfo.rssi &&
+  // An interrupt with no new packet leaves the last packet's data and values in the radio. FSK on the SX126x
+  // reports no SNR or frequency error (-20 dB, 0 Hz every time) and RSSI in 0.5 dB steps, so a new FSK packet
+  // often has the same three values as the one before: the bytes are compared too.
+  static uint32_t lastHash = 0;
+  static size_t lastLen = 0;
+  uint32_t hash = 2166136261u;
+  for (size_t i = 0; i < respLen; i++)
+    hash = (hash ^ respFrame[i]) * 16777619u;
+  bool sameBytes = respLen == lastLen && hash == lastHash;
+  lastHash = hash;
+  lastLen = respLen;
+  if (sameBytes &&
+      newPacketInfo.rssi == status.lastPacketInfo.rssi &&
       newPacketInfo.snr == status.lastPacketInfo.snr &&
       newPacketInfo.frequencyerror == status.lastPacketInfo.frequencyerror)
   {
