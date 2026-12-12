@@ -616,6 +616,8 @@ int16_t Radio::moduleSleep()
   return radioHal->sleep();
 }
 
+static void ledFlash();
+
 uint8_t Radio::listen()
 {
   // check if the flag is set (received interruption)
@@ -969,6 +971,8 @@ uint8_t Radio::listen()
                         status.lastPacketInfo.frequencyerror, respLen, crcBad);
     PacketLog::add((crcBad ? PacketLog::CRC_ERROR : 0) | (crcFixed ? PacketLog::CRC_FIXED : 0), respFrame_raw, respLenRaw, respFrame, respLen);
     MQTT_Client::getInstance().queueRx(base64::encode(respFrame, respLen), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
+    if (!crcBad)
+      ledFlash();
   }
   else if (state == RADIOLIB_ERR_CRC_MISMATCH || status.lastPacketInfo.crc_error )
   {
@@ -1083,6 +1087,36 @@ static bool serverFreqOffsetSet = false;
 // Tianqi packets (100 bytes) start EB Fx .. 10 and carry the satellite number in byte 7: 0x10 = Tianqi-16 ...
 // 0x28 = Tianqi-40. Checked against the names the TinyGS server gave 634 packets (all matched, no other
 // satellite's packet looked like this).
+// Packet LED: the board's LED (board template "led") lights for LED_MS when a packet is sent to TinyGS
+static const uint32_t LED_MS = 150;
+static int ledPin = -1;          // -1: not looked up yet, -2: the board has none
+static uint32_t ledOnAt = 0;     // 0: off
+
+static void ledFlash()
+{
+  if (!Options::ledBlink())
+    return;
+  if (ledPin == -1) {
+    board_t board;
+    ConfigManager::getInstance().getBoardConfig(board);
+    ledPin = (board.BOARD_LED == UNUSED || board.BOARD_LED == 0 || board.BOARD_LED >= 49) ? -2 : board.BOARD_LED;
+    if (ledPin >= 0)
+      pinMode(ledPin, OUTPUT);
+  }
+  if (ledPin < 0)
+    return;
+  digitalWrite(ledPin, HIGH);
+  ledOnAt = millis() | 1;
+}
+
+void Radio::ledTick()
+{
+  if (ledOnAt && millis() - ledOnAt >= LED_MS) {
+    digitalWrite(ledPin, LOW);
+    ledOnAt = 0;
+  }
+}
+
 const char* Radio::packetSat(const uint8_t* raw, size_t len, bool crcOk)
 {
   static char name[sizeof(status.modeminfo.satellite)];

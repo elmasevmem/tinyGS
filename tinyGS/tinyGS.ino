@@ -334,6 +334,7 @@ void loop() {
   {
     status.radio_ready = true;
     radio.listen();
+    Radio::ledTick();
   }
   else {
     status.radio_ready = false;

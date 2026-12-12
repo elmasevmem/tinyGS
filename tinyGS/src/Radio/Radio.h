@@ -60,6 +60,7 @@ public:
   void setServerFreqOffset(float hz);   // "foff" from the server
   static void applyFreqOffset();        // server or Station options value into status.modeminfo.freqOffset
   static bool serverFreqOffsetKnown(float* hz);
+  static void ledTick();   // turns the packet LED off after its flash; call from the main loop
   // name of the satellite a received packet comes from: the assignment's name, or for the Tianqi constellation
   // (one assignment "Tianqi" for all of them, on shared frequencies) "Tianqi-N" from the header of a packet
   // that passed its CRC (a damaged one gives numbers such as 113 or 211)

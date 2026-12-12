@@ -14,6 +14,7 @@ namespace Options {
     bool  wifiMaxSave = false;     // WiFi WIFI_PS_MAX_MODEM instead of the default WIFI_PS_MIN_MODEM
     bool  longFskNoCrc = true;     // FSK packets of 65 bytes or more: a failed software CRC is not reported, as on SX127x boards
     bool  fineFskDoppler = true;
+    bool  ledBlink = true;         // board LED flashes when a packet is received (CRC ok, sent to TinyGS)
     bool  crcFix1Bit = true;       // software CRC failed: find and correct a single wrong bit (packets up to 128 bytes)   // FSK satellites: Doppler retune at 300 Hz instead of 1200 Hz, every 1 s instead of 4 s
     // Smart satellite selection: each minute of a pass scores (1 + min(el, 60)/30) x the sky weight at its
     // azimuth/elevation. dirWeight is the weight (0-100 %) toward N, NE, E, SE, S, SW, W, NW, interpolated in
@@ -50,6 +51,7 @@ namespace Options {
   bool longFskNoCrc();
   bool fineFskDoppler();
   bool crcFix1Bit();
+  bool ledBlink();
   float satWeight(const char* sat);   // score factor for a satellite (tianqiWeight for Tianqi, else 1)
   bool ignoreServerReset();
   bool localFoff();

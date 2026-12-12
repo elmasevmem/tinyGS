@@ -24,6 +24,7 @@ void Options::load()
   v.longFskNoCrc = p.getBool("fsknocrc", d.longFskNoCrc);
   v.fineFskDoppler = p.getBool("finedop", d.fineFskDoppler);
   v.crcFix1Bit = p.getBool("crcfix1", d.crcFix1Bit);
+  v.ledBlink = p.getBool("ledb", d.ledBlink);
   v.horizonMask = p.getBool("mask", d.horizonMask);
   v.tianqiWeight = p.getUShort("tqw", d.tianqiWeight);
   v.ignoreServerReset = p.getBool("noreset", d.ignoreServerReset);
@@ -51,6 +52,7 @@ void Options::save(const Values& nv)
     p.putBool("fsknocrc", v.longFskNoCrc);
     p.putBool("finedop", v.fineFskDoppler);
     p.putBool("crcfix1", v.crcFix1Bit);
+    p.putBool("ledb", v.ledBlink);
     p.putBool("mask", v.horizonMask);
     p.putUShort("tqw", v.tianqiWeight);
     p.putBool("noreset", v.ignoreServerReset);
@@ -66,10 +68,10 @@ void Options::save(const Values& nv)
     p.remove("maskelx");
     p.end();
   }
-  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s, FSK Doppler %s, 1 bit CRC fix %s"),
+  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s, FSK Doppler %s, 1 bit CRC fix %s, LED on packets %s"),
                v.batteryProtect ? "on" : "off", v.cpu80 ? 80 : 240, v.wifiMaxSave ? "max" : "default",
                v.longFskNoCrc ? "sent without CRC error mark" : "CRC checked", v.fineFskDoppler ? "fine" : "default",
-               v.crcFix1Bit ? "on" : "off");
+               v.crcFix1Bit ? "on" : "off", v.ledBlink ? "on" : "off");
   Log::console(PSTR("Reset commands from the TinyGS server: %s"),
                v.ignoreServerReset ? "never followed (logged only)" : "followed, except within 3 min of keeping a pass against an assignment");
   if (v.localFoff)
@@ -134,6 +136,7 @@ bool Options::wifiMaxSave()    { return get().wifiMaxSave; }
 bool Options::longFskNoCrc()   { return get().longFskNoCrc; }
 bool Options::fineFskDoppler() { return get().fineFskDoppler; }
 bool Options::crcFix1Bit()     { return get().crcFix1Bit; }
+bool Options::ledBlink()       { return get().ledBlink; }
 bool Options::ignoreServerReset() { return get().ignoreServerReset; }
 float Options::satWeight(const char* sat) { return (sat && strncmp(sat, "Tianqi", 6) == 0) ? get().tianqiWeight / 100.0f : 1.0f; }
 bool Options::localFoff()      { return get().localFoff; }
