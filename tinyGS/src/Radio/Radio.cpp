@@ -930,11 +930,21 @@ uint8_t Radio::listen()
       uint8_t filter_size = status.modeminfo.filter[0];
       uint8_t filter_ini = status.modeminfo.filter[1];
 
+      if (filter_size > sizeof(status.modeminfo.filter) - 2)
+        filter_size = sizeof(status.modeminfo.filter) - 2;
+      char want[3 * 6 + 1] = "", got[3 * 6 + 1] = "";   // the expected and the received bytes, for the log
       for (uint8_t filter_pos = 0; filter_pos < filter_size; filter_pos++)
       {
-        if (status.modeminfo.filter[2 + filter_pos] != respFrame[filter_ini + filter_pos])
+        size_t at = (size_t)filter_ini + filter_pos;
+        snprintf(want + 3 * filter_pos, 4, "%02X ", status.modeminfo.filter[2 + filter_pos]);
+        if (at < respLen)
+          snprintf(got + 3 * filter_pos, 4, "%02X ", respFrame[at]);
+        else
+          snprintf(got + 3 * filter_pos, 4, "-- ");
+        if (at >= respLen || status.modeminfo.filter[2 + filter_pos] != respFrame[at])
           filter_flag = true;
       }
+      if (filter_size) { want[3 * filter_size - 1] = 0; got[3 * filter_size - 1] = 0; }
 
       // if the msg start with tiny (test packet) remove filter
       if (respFrame[0] == 0x54 && respFrame[1] == 0x69 && respFrame[2] == 0x6e && respFrame[3] == 0x79)
@@ -942,7 +952,8 @@ uint8_t Radio::listen()
 
       if (filter_flag)
       {
-        Log::consoleAsync(PSTR("Filter enabled, doesn't looks like the expected satellite packet"));
+        Log::consoleAsync(PSTR("Filter enabled, doesn't looks like the expected satellite packet: byte %u on should be %s, it is %s"),
+                          (unsigned)filter_ini, want, got);
         PacketLog::add(PacketLog::FILTERED | ((status.lastPacketInfo.crc_error || crcFailNotReported) ? PacketLog::CRC_ERROR : 0) | (crcFixed ? PacketLog::CRC_FIXED : 0),
                        respFrame_raw, respLenRaw, respFrame, respLen);
         delete[] respFrame;
