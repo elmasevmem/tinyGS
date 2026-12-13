@@ -103,6 +103,7 @@ void MQTT_Client::loop()
 
   restoreAssignment();
   PubSubClient::loop();
+  manualSelection();
   retakeRejected();
 
   // Procesar cola de paquetes RX pendientes (para burst de imágenes FSK)
@@ -635,6 +636,18 @@ struct RejectedAssignment
 };
 static RejectedAssignment rejected[8];
 static bool replaying = false;
+
+// Pick by hand (dashboard "Listen" button): the station takes a satellite from the turned-down list whatever
+// its score, and keeps it until its pass is over (or "Auto" is pressed). Assignments for other satellites that
+// come meanwhile are turned down and kept in the list, as the smart selection does. The request comes from the
+// web server and is carried out in loop(), like the other replayed assignments.
+static bool forceTake = false;          // the assignment being applied now was picked by hand: no smart check
+static bool manualHold = false;
+static char manualSat[25] = "";
+static uint32_t manualAt = 0;
+static int pendingTake = -1;
+static char pendingTakeSat[25] = "";
+static bool pendingAuto = false;
 static const uint32_t REJECTED_MAX_AGE_MS = 20 * 60 * 1000;
 
 static void rememberRejected(const char* sat, const uint8_t* payload, unsigned int length)
@@ -712,7 +725,7 @@ void MQTT_Client::selectionJson(String& out)
   if (status.modeminfo.satellite[0] && strcmp(status.modeminfo.satellite, "Waiting") != 0) {
     selectionEntry(out, status.modeminfo.satellite, status.modeminfo.modem_mode, status.modeminfo.frequency,
                    status.modeminfo.tle, -1, &curLeft, &curScore);
-    out += "}";
+    out += manualHold ? ",\"man\":1}" : ",\"man\":0}";
   } else
     out += "null";
   out += ",\"list\":[";
@@ -735,7 +748,7 @@ void MQTT_Client::selectionJson(String& out)
     int left = 0;
     float score = 0;
     selectionEntry(items[i], r.sat, doc["mode"] | "", doc["freq"] | 0.0f, tle, (millis() - r.at) / 1000, &left, &score);
-    take[i] = left > 0 && (!curKnown || betterPass(curLeft, curScore, left, score));
+    take[i] = !manualHold && left > 0 && (!curKnown || betterPass(curLeft, curScore, left, score));
     if (left > 0 && score > bestScore) { bestScore = score; bestI = i; }
   }
   for (int i = 0; i < 8; i++) {
@@ -744,6 +757,8 @@ void MQTT_Client::selectionJson(String& out)
     out += first ? "" : ",";
     first = false;
     out += items[i];
+    out += ",\"id\":";
+    out += String(i);
     out += ",\"next\":";
     out += (i == bestI) ? (take[i] ? "2" : "1") : "0";   // 1: first to be taken up again, 2: will be taken up now
     out += "}";
@@ -803,13 +818,107 @@ void MQTT_Client::restoreAssignment()
   replaying = false;
 }
 
+bool MQTT_Client::requestTake(int id, const char* sat)
+{
+  if (id < 0 || id >= 8 || rejected[id].at == 0 || strncmp(rejected[id].sat, sat, sizeof(rejected[id].sat) - 1) != 0)
+    return false;
+  strncpy(pendingTakeSat, sat, sizeof(pendingTakeSat) - 1);
+  pendingTakeSat[sizeof(pendingTakeSat) - 1] = 0;
+  pendingTake = id;
+  return true;
+}
+
+void MQTT_Client::requestAuto()
+{
+  pendingAuto = true;
+}
+
+static void endManual(const char* why)
+{
+  manualHold = false;
+  Log::console(PSTR("Hand-picked %s released (%s): the smart satellite selection decides again"), manualSat, why);
+}
+
+// Carries out a "Listen" / "Auto" request from the dashboard and ends a hand pick when its pass is over
+void MQTT_Client::manualSelection()
+{
+  if (pendingAuto)
+  {
+    pendingAuto = false;
+    if (manualHold)
+      endManual("Auto pressed");
+  }
+  if (pendingTake >= 0)
+  {
+    RejectedAssignment& r = rejected[pendingTake];
+    pendingTake = -1;
+    if (r.at == 0 || strncmp(r.sat, pendingTakeSat, sizeof(r.sat) - 1) != 0)
+    {
+      Log::console(PSTR("Listen %s: no longer in the list"), pendingTakeSat);
+      return;
+    }
+    // the satellite listened to now goes into the list, so that it can be picked back
+    static uint8_t prevBuf[sizeof(savedAssignment.payload)];
+    uint16_t prevLen = 0;
+    char prev[25] = "";
+    strncpy(prev, status.modeminfo.satellite, sizeof(prev) - 1);
+    SavedAssignment& a = savedAssignment;
+    if (a.magic == SAVED_MAGIC && a.len > 0 && a.len <= sizeof(a.payload) && a.sum == savedSum(a.payload, a.len))
+    {
+      memcpy(prevBuf, a.payload, a.len);
+      prevLen = a.len;
+    }
+    static uint8_t buf[sizeof(r.payload)];
+    uint16_t len = r.len;
+    memcpy(buf, r.payload, len);
+    char sat[25];
+    strncpy(sat, r.sat, sizeof(sat) - 1);
+    sat[sizeof(sat) - 1] = 0;
+    r.at = 0;
+    char topic[] = "tinygs/local/manual/cmnd/begine";
+    replaying = true;   // no ack: the server did not send this command now
+    forceTake = true;
+    manageMQTTData(topic, buf, len);
+    forceTake = false;
+    replaying = false;
+    if (!status.radio_ready || strcmp(status.modeminfo.satellite, sat) != 0)
+    {
+      Log::console(PSTR("Listen %s: the radio did not take the assignment"), sat);
+      return;
+    }
+    manualHold = true;
+    strncpy(manualSat, sat, sizeof(manualSat) - 1);
+    manualAt = millis();
+    if (prevLen && prev[0] && strcmp(prev, "Waiting") != 0 && strcmp(prev, sat) != 0)
+      rememberRejected(prev, prevBuf, prevLen);
+    Log::console(PSTR("Listening to %s, picked by hand on the dashboard, until its pass is over (was %s)"), sat, prev);
+    return;
+  }
+  static uint32_t lastCheck = 0;
+  if (!manualHold || millis() - lastCheck < 15000)
+    return;
+  lastCheck = millis();
+  if (strcmp(status.modeminfo.satellite, manualSat) != 0)
+    endManual("another satellite was set");
+  else if (millis() - manualAt > 30 * 60 * 1000)
+    endManual("30 min");
+  else if (status.modeminfo.tle[0] != 0 && time(NULL) > 1600000000)
+  {
+    int16_t path[16][2];
+    int n = 0;
+    Radio::minutesInView(status.modeminfo.tle, 15, nullptr, path, &n);
+    if (n == 0)
+      endManual("its pass is over");
+  }
+}
+
 void MQTT_Client::retakeRejected()
 {
   static uint32_t lastCheck = 0;
   if (millis() - lastCheck < 15000)
     return;
   lastCheck = millis();
-  if (!Options::get().horizonMask || !status.radio_ready)
+  if (manualHold || !Options::get().horizonMask || !status.radio_ready)
     return;
   bool any = false;
   for (auto& r : rejected)
@@ -1061,7 +1170,24 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       if (b && strlen(b) <= 84 && mbedtls_base64_decode(t, sizeof(t), &ol, (const unsigned char*)b, strlen(b)) == 0)
         otherSameName = otherOrbitSameName(t);
     }
-    if (Options::get().horizonMask && status.radio_ready && (!sameName || otherSameName) &&
+    if (manualHold && !forceTake && status.radio_ready && (!sameName || otherSameName))
+    {
+      if (originalKept)
+        rememberRejected(newSat, original, length);
+      lastKeepMs = millis();   // a reset command from the server soon after this is not followed (see the reset command)
+      strncpy(lastKeptSat, status.modeminfo.satellite, sizeof(lastKeptSat) - 1);
+      snprintf(lastNotTakenSat, sizeof(lastNotTakenSat), "%s%s", otherSameName ? "another " : "", newSat);
+      static char lastHeld[25] = "";
+      static uint32_t lastHeldLog = 0;
+      if (strncmp(lastHeld, newSat, sizeof(lastHeld) - 1) != 0 || millis() - lastHeldLog > 5 * 60 * 1000)
+      {
+        strncpy(lastHeld, newSat, sizeof(lastHeld) - 1);
+        lastHeldLog = millis();
+        Log::consoleAsync(PSTR("Keeping %s (picked by hand); not switching to %s"), status.modeminfo.satellite, lastNotTakenSat);
+      }
+      return;
+    }
+    if (!forceTake && Options::get().horizonMask && status.radio_ready && (!sameName || otherSameName) &&
         status.modeminfo.tle[0] != 0)
     {
       float curScore = 0, newScore = 0;

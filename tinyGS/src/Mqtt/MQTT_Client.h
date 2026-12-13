@@ -90,6 +90,9 @@ public:
   void retakeRejected();
   void restoreAssignment();
   void selectionJson(String& out);   // dashboard "Satellite selection" card
+  bool requestTake(int id, const char* sat);   // dashboard "Listen" button: take this turned-down assignment
+  void requestAuto();                          // dashboard "Auto" button: end a hand pick
+  void manualSelection();
   void sendStatus ();
   void sendAdvParameters ();
   void sendWeblogin ();

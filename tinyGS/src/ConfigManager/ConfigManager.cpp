@@ -769,6 +769,11 @@ void ConfigManager::handleSelection()
 {
   if (!checkAuth())
     return;
+  // "Listen" / "Auto" buttons on the card (carried out by the MQTT loop within a moment)
+  if (server.hasArg(F("take")))
+    MQTT_Client::getInstance().requestTake(server.arg(F("take")).toInt(), server.arg(F("sat")).c_str());
+  if (server.hasArg(F("auto")))
+    MQTT_Client::getInstance().requestAuto();
   String json;
   MQTT_Client::getInstance().selectionJson(json);
   server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
