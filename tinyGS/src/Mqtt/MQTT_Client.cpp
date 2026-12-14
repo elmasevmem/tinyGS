@@ -636,6 +636,9 @@ struct RejectedAssignment
 };
 static RejectedAssignment rejected[8];
 static bool replaying = false;
+// one buffer for the replayed assignments (restore, retake, Listen): they never run inside each other, and the
+// HTTPS update check needs every KB of a large free block while MQTT holds its TLS connection
+static uint8_t replayBuf[1024];
 
 // Pick by hand (dashboard "Listen" button): the station takes a satellite from the turned-down list whatever
 // its score, and keeps it until its pass is over (or "Auto" is pressed). Assignments for other satellites that
@@ -788,7 +791,7 @@ void MQTT_Client::restoreAssignment()
   SavedAssignment& a = savedAssignment;
   if (a.magic != SAVED_MAGIC || a.len == 0 || a.len > sizeof(a.payload) || a.sum != savedSum(a.payload, a.len))
     return;
-  static uint8_t buf[sizeof(a.payload)];
+  uint8_t* buf = replayBuf;
   memcpy(buf, a.payload, a.len);
   StaticJsonDocument<768> doc;
   if (deserializeJson(doc, buf, a.len) != DeserializationError::Ok)
@@ -857,24 +860,22 @@ void MQTT_Client::manualSelection()
       Log::console(PSTR("Listen %s: no longer in the list"), pendingTakeSat);
       return;
     }
-    // the satellite listened to now goes into the list, so that it can be picked back
-    static uint8_t prevBuf[sizeof(savedAssignment.payload)];
-    uint16_t prevLen = 0;
-    char prev[25] = "";
-    strncpy(prev, status.modeminfo.satellite, sizeof(prev) - 1);
-    SavedAssignment& a = savedAssignment;
-    if (a.magic == SAVED_MAGIC && a.len > 0 && a.len <= sizeof(a.payload) && a.sum == savedSum(a.payload, a.len))
-    {
-      memcpy(prevBuf, a.payload, a.len);
-      prevLen = a.len;
-    }
-    static uint8_t buf[sizeof(r.payload)];
-    uint16_t len = r.len;
-    memcpy(buf, r.payload, len);
     char sat[25];
     strncpy(sat, r.sat, sizeof(sat) - 1);
     sat[sizeof(sat) - 1] = 0;
+    uint16_t len = r.len;
+    memcpy(replayBuf, r.payload, len);
+    uint8_t* buf = replayBuf;
     r.at = 0;
+    // the satellite listened to now goes into the list, so that it can be picked back (its assignment is the
+    // saved one, in RTC memory); taken out again if the radio does not take the new one
+    char prev[25] = "";
+    strncpy(prev, status.modeminfo.satellite, sizeof(prev) - 1);
+    SavedAssignment& a = savedAssignment;
+    bool prevKept = a.magic == SAVED_MAGIC && a.len > 0 && a.len <= sizeof(a.payload) && a.sum == savedSum(a.payload, a.len) &&
+                    prev[0] && strcmp(prev, "Waiting") != 0 && strcmp(prev, sat) != 0;
+    if (prevKept)
+      rememberRejected(prev, a.payload, a.len);
     char topic[] = "tinygs/local/manual/cmnd/begine";
     replaying = true;   // no ack: the server did not send this command now
     forceTake = true;
@@ -883,14 +884,14 @@ void MQTT_Client::manualSelection()
     replaying = false;
     if (!status.radio_ready || strcmp(status.modeminfo.satellite, sat) != 0)
     {
+      if (prevKept)
+        forgetRejected(prev);
       Log::console(PSTR("Listen %s: the radio did not take the assignment"), sat);
       return;
     }
     manualHold = true;
     strncpy(manualSat, sat, sizeof(manualSat) - 1);
     manualAt = millis();
-    if (prevLen && prev[0] && strcmp(prev, "Waiting") != 0 && strcmp(prev, sat) != 0)
-      rememberRejected(prev, prevBuf, prevLen);
     Log::console(PSTR("Listening to %s, picked by hand on the dashboard, until its pass is over (was %s)"), sat, prev);
     return;
   }
@@ -948,7 +949,7 @@ void MQTT_Client::retakeRejected()
     return;
   Log::console(PSTR("Taking up %s again (turned down %lu min ago, %d min / score %.1f in the open sky this pass)"),
                best->sat, (unsigned long)((millis() - best->at) / 60000), bestLeft, bestScore);
-  static uint8_t buf[sizeof(best->payload)];
+  uint8_t* buf = replayBuf;
   uint16_t len = best->len;
   memcpy(buf, best->payload, len);
   best->at = 0;

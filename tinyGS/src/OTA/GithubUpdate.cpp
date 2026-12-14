@@ -132,6 +132,20 @@ bool GithubUpdate::check(String& error)
   }
   Options::boost();
   bool ok = checkInner(error);
+  // With the MQTT TLS connection open the largest free memory block can be too small for a second HTTPS
+  // connection ("connection refused"). Try once more with MQTT closed; the main loop connects again.
+  if (!ok && MQTT_Client::getInstance().connected())
+  {
+    Log::console(PSTR("Update from GitHub: list not read (%s; free memory %u, largest block %u), trying again with MQTT closed"),
+                 error.c_str(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+    MQTT_Client::getInstance().disconnect();
+    delay(300);   // called from a web page handler: no waitServing() (it would serve pages inside this one)
+    error = "";
+    ok = checkInner(error);
+  }
+  if (!ok)
+    error += " (WiFi " + String(WiFi.isConnected() ? "connected" : "not connected") + ", free memory " + String(ESP.getFreeHeap()) +
+             ", largest block " + String(ESP.getMaxAllocHeap()) + ")";
   Options::apply();
   return ok;
 }
