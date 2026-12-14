@@ -327,7 +327,13 @@ int16_t Radio::begin()
   radioHal->setPacketReceivedAction(setFlag);
   // start listening for LoRa packets
   //Log::console(PSTR("[%s] Starting to listen to %s"), moduleNameString, m.satellite);
-  Log::console(PSTR("[%s] Starting to listen to %s @ %s mode @ %.4f MHz"), moduleNameString, m.satellite,m.modem_mode,(status.modeminfo.frequency * 1000000 + (status.modeminfo.freqOffset +  status.tle.freqDoppler)) / 1000000);
+  {
+    char how[24] = "";   // LoRa settings, so that a change of channel shows in the log
+    if (strcmp(m.modem_mode, "LoRa") == 0)
+      snprintf(how, sizeof(how), " (SF%u %g kHz)", (unsigned)m.sf, m.bw);
+    Log::console(PSTR("[%s] Starting to listen to %s @ %s mode @ %.4f MHz%s"), moduleNameString, m.satellite, m.modem_mode,
+                 (status.modeminfo.frequency * 1000000 + (status.modeminfo.freqOffset + status.tle.freqDoppler)) / 1000000, how);
+  }
   radioHal->setRxBoostedGainMode(true);
   CHECK_ERROR(radioHal->startReceive());
   status.modeminfo.currentRssi = radioHal->getRSSI(false,true);
@@ -617,6 +623,7 @@ int16_t Radio::moduleSleep()
 }
 
 static void ledFlash();
+uint32_t Radio::lastGoodPacketMs = 0;
 
 uint8_t Radio::listen()
 {
@@ -972,7 +979,10 @@ uint8_t Radio::listen()
     PacketLog::add((crcBad ? PacketLog::CRC_ERROR : 0) | (crcFixed ? PacketLog::CRC_FIXED : 0), respFrame_raw, respLenRaw, respFrame, respLen);
     MQTT_Client::getInstance().queueRx(base64::encode(respFrame, respLen), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
     if (!crcBad)
+    {
       ledFlash();
+      lastGoodPacketMs = millis() | 1;
+    }
   }
   else if (state == RADIOLIB_ERR_CRC_MISMATCH || status.lastPacketInfo.crc_error )
   {

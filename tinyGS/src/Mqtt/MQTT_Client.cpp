@@ -1261,6 +1261,37 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
         hash = (hash ^ (uint8_t)restBuf[i]) * 16777619u;
       hash = (hash ^ (orbitB64 ? (orbitComp ? 2u : 1u) : 0u)) * 16777619u;   // with / without Doppler compensation
     }
+    // Same satellite name and place but other modem settings (Tianqi: another channel of the constellation):
+    // keep the current channel while it is giving good packets (a CRC-ok packet in the last 60 s). Moving then
+    // threw away a working pass at least once (Tianqi-40 SF9 500 kHz, moved to SF10 125 kHz on its own band and
+    // got only CRC errors for 3 min). The server repeats the assignment every minute, so it is taken as soon as
+    // the current channel goes quiet.
+    if (sameName && !otherSameName && !forceTake && Options::get().horizonMask && status.radio_ready &&
+        lastBegineHash != 0 && hash != lastBegineHash && Radio::lastGoodPacketMs != 0 &&
+        millis() - Radio::lastGoodPacketMs < 60000)
+    {
+      lastKeepMs = millis();   // a reset command from the server soon after this is not followed (see the reset command)
+      strncpy(lastKeptSat, status.modeminfo.satellite, sizeof(lastKeptSat) - 1);
+      snprintf(lastNotTakenSat, sizeof(lastNotTakenSat), "%s, other channel", newSat);
+      static uint32_t lastChanLog = 0;
+      if (millis() - lastChanLog > 5 * 60 * 1000)
+      {
+        lastChanLog = millis();
+        const char* nm = doc["mode"] | "";
+        char cur[40], nw[40];
+        if (strcmp(status.modeminfo.modem_mode, "LoRa") == 0)
+          snprintf(cur, sizeof(cur), "LoRa SF%u %g kHz @ %.4f MHz", (unsigned)status.modeminfo.sf, status.modeminfo.bw, status.modeminfo.frequency);
+        else
+          snprintf(cur, sizeof(cur), "%s @ %.4f MHz", status.modeminfo.modem_mode, status.modeminfo.frequency);
+        if (strcmp(nm, "LoRa") == 0)
+          snprintf(nw, sizeof(nw), "LoRa SF%u %g kHz @ %.4f MHz", (unsigned)(doc["sf"] | 0), (float)(doc["bw"] | 0.0f), (float)(doc["freq"] | 0.0f));
+        else
+          snprintf(nw, sizeof(nw), "%s @ %.4f MHz", nm, (float)(doc["freq"] | 0.0f));
+        Log::consoleAsync(PSTR("Keeping %s on %s (CRC-ok packet %lu s ago); not moving to the assigned %s"),
+                          status.modeminfo.satellite, cur, (unsigned long)((millis() - Radio::lastGoodPacketMs) / 1000), nw);
+      }
+      return;
+    }
     if (hash == lastBegineHash && status.radio_ready)
     {
       // same modem settings: take the new orbit data without reconfiguring the radio
@@ -1428,6 +1459,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     status.tle.freqComp = false; 
   }
 
+  Radio::lastGoodPacketMs = 0;   // packets so far were with the old settings
   radio.begin();
   lastBegineHash = status.radio_ready ? hash : 0;   // remember only a config the radio accepted
   if (status.radio_ready && originalKept)
