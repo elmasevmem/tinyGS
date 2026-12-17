@@ -16,6 +16,10 @@ namespace ConsoleLog {
   void clear();
   uint32_t bytes();
   uint32_t capacity();
+  // the clock was set from the internet since this start. Before that, after a restart that kept power (brownout,
+  // watchdog, update) the ESP32 goes on with its own clock, which was found 9 to 13 min off after a brownout.
+  bool clockSet();
+  void setClockSet();
 }
 
 #endif

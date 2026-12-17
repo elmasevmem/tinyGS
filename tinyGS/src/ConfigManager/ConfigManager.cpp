@@ -793,6 +793,7 @@ void ConfigManager::handleOptions()
     v.batteryProtect = server.hasArg("bp");
     v.cpu80 = server.hasArg("cpu");
     v.wifiMaxSave = server.hasArg("wifi");
+    v.wifiLowTx = server.hasArg("wlowtx");
     v.longFskNoCrc = server.hasArg("fskcrc");
     v.fineFskDoppler = server.hasArg("finedop");
     v.crcFix1Bit = server.hasArg("crcfix1");
@@ -873,6 +874,8 @@ void ConfigManager::handleOptions()
   s += F("</div>");
   s += String(F("<label><input type='checkbox' name='wifi' value='1'")) + (Options::wifiMaxSave() ? " checked" : "") + F("> Maximum WiFi power saving</label>");
   s += F("<div class='h'>WiFi stays connected but wakes up less often between router beacons. Commands and the web pages respond more slowly; with some routers the connection can become less stable. Default WiFi power saving is always on.</div>");
+  s += String(F("<label><input type='checkbox' name='wlowtx' value='1'")) + (Options::wifiLowTx() ? " checked" : "") + F("> Low WiFi transmit power (11 dBm)</label>");
+  s += String(F("<div class='h'>Sends at 11 dBm instead of 19.5 dBm. The board then draws smaller current peaks, which helps against restarts (brownout) on a weak USB supply or a low battery. With the router far away the connection can drop: the console log shows the router signal when this changes (now ")) + String(WiFi.RSSI()) + F(" dBm; about -70 dBm or better is fine). Updates from GitHub always use at most 15 dBm.</div>");
   s += String(F("<label><input type='checkbox' name='fskcrc' value='1'")) + (Options::longFskNoCrc() ? " checked" : "") + F("> Long FSK packets without CRC error mark</label>");
   s += F("<div class='h'>For FSK packets of 65 bytes or more (for example GeoScan image packets), a failed software CRC check is not reported: the packet is sent to TinyGS with its bytes, as SX127x boards do (they do not check these packets). The station still checks it: the packet log and statistics show the real result. Off: such packets are sent as \"Error_CRC\", the TinyGS default for SX126x boards.</div>");
   s += String(F("<label><input type='checkbox' name='finedop' value='1'")) + (Options::fineFskDoppler() ? " checked" : "") + F("> Fine Doppler tracking for FSK satellites</label>");

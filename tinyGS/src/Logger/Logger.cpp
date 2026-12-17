@@ -198,12 +198,12 @@ void Log::AddLog(Log::LoggingLevels level, const char* logData)
 
   char timeStr[10];  // "13:45:21 "
   time_t currentTime = time (NULL);
-  if (currentTime > 0) {
+  if (currentTime > 0 && ConsoleLog::clockSet()) {
       struct tm *timeinfo = localtime (&currentTime);
       snprintf_P (timeStr, sizeof (timeStr), "%02d:%02d:%02d ", timeinfo->tm_hour, timeinfo->tm_min, timeinfo->tm_sec);
   }
   else {
-      timeStr[0] = '\0';
+      snprintf(timeStr, sizeof(timeStr), "+%lus ", (unsigned long)(millis() / 1000) % 100000UL);   // clock not set yet
   }
   
   // Serial no bloqueante - verificar espacio disponible antes de escribir

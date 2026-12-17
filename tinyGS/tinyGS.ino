@@ -79,6 +79,7 @@
 #include "src/Logger/Logger.h"
 #include "src/ResetReason.h"
 #include "time.h"
+#include "esp_sntp.h"
 #include "src/Mqtt/MQTT_credentials.h"
 #include "src/Improv/tinygs_improv.h"
 #include "src/Battery/Battery.h"
@@ -373,6 +374,7 @@ void loop() {
 
 void setupNTP()
 {
+  sntp_set_time_sync_notification_cb([](struct timeval*) { ConsoleLog::setClockSet(); });
   configTime(0, 0, ntpServer);
   setenv("TZ", configManager.getTZ(), 1); 
   tzset();

@@ -783,7 +783,9 @@ void MQTT_Client::selectionJson(String& out)
 // applied, so that one is compared with the restored satellite by the smart selection.
 void MQTT_Client::restoreAssignment()
 {
-  if (restoreChecked || !status.radio_ready || time(NULL) < 1600000000)
+  // the clock must be set from the internet: after a brownout the board's own clock was 9-13 min off, and the
+  // saved pass was then judged over ("not taken up after the restart") while it was still going on
+  if (restoreChecked || !status.radio_ready || time(NULL) < 1600000000 || !ConsoleLog::clockSet())
     return;
   restoreChecked = true;
   if (!Options::get().horizonMask)

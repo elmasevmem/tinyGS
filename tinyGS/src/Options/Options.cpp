@@ -21,6 +21,7 @@ void Options::load()
   v.batteryProtect = p.getBool("batprot", d.batteryProtect);
   v.cpu80 = p.getBool("cpu80", d.cpu80);
   v.wifiMaxSave = p.getBool("wifimax", d.wifiMaxSave);
+  v.wifiLowTx = p.getBool("wlowtx", d.wifiLowTx);
   v.longFskNoCrc = p.getBool("fsknocrc", d.longFskNoCrc);
   v.fineFskDoppler = p.getBool("finedop", d.fineFskDoppler);
   v.crcFix1Bit = p.getBool("crcfix1", d.crcFix1Bit);
@@ -49,6 +50,7 @@ void Options::save(const Values& nv)
     p.putBool("batprot", v.batteryProtect);
     p.putBool("cpu80", v.cpu80);
     p.putBool("wifimax", v.wifiMaxSave);
+    p.putBool("wlowtx", v.wifiLowTx);
     p.putBool("fsknocrc", v.longFskNoCrc);
     p.putBool("finedop", v.fineFskDoppler);
     p.putBool("crcfix1", v.crcFix1Bit);
@@ -68,8 +70,8 @@ void Options::save(const Values& nv)
     p.remove("maskelx");
     p.end();
   }
-  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, long FSK packets %s, FSK Doppler %s, 1 bit CRC fix %s, LED on packets %s"),
-               v.batteryProtect ? "on" : "off", v.cpu80 ? 80 : 240, v.wifiMaxSave ? "max" : "default",
+  Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, WiFi transmit power %s, long FSK packets %s, FSK Doppler %s, 1 bit CRC fix %s, LED on packets %s"),
+               v.batteryProtect ? "on" : "off", v.cpu80 ? 80 : 240, v.wifiMaxSave ? "max" : "default", v.wifiLowTx ? "11 dBm" : "19.5 dBm",
                v.longFskNoCrc ? "sent without CRC error mark" : "CRC checked", v.fineFskDoppler ? "fine" : "default",
                v.crcFix1Bit ? "on" : "off", v.ledBlink ? "on" : "off");
   Log::console(PSTR("Reset commands from the TinyGS server: %s"),
@@ -98,6 +100,8 @@ void Options::save(const Values& nv)
 
 const Options::Values& Options::get() { if (!loaded) load(); return v; }
 
+static void setTxPower(wifi_power_t p);
+
 void Options::apply()
 {
   if (!loaded) load();
@@ -114,25 +118,37 @@ void Options::apply()
     setCpuFrequencyMhz(mhz);
   }
   WiFi.setSleep(v.wifiMaxSave ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM);
+  setTxPower(v.wifiLowTx ? WIFI_POWER_11dBm : WIFI_POWER_19_5dBm);
+}
+
+// WiFi transmit power: logged when it changes, with the router's signal so a too low setting shows
+static void setTxPower(wifi_power_t p)
+{
+  static int last = -1000;
+  if ((int)p == last || !WiFi.isConnected())
+    return;
+  WiFi.setTxPower(p);
+  last = (int)p;
+  Log::console(PSTR("WiFi transmit power %.1f dBm (router signal %d dBm)"), (int)p / 4.0f, (int)WiFi.RSSI());
 }
 
 void Options::boost()
 {
-#if CONFIG_IDF_TARGET_ESP32C3
+  // 160 MHz (not 240) and a WiFi transmit power of at most 15 dBm: a download at 240 MHz and full power ended
+  // in a brownout on a weak USB supply. The download mostly receives, so a lower transmit power costs little.
   uint32_t fast = 160;
-#else
-  uint32_t fast = 240;
-#endif
   if (getCpuFrequencyMhz() != fast || v.wifiMaxSave)
     Log::console(PSTR("Download: CPU %u MHz and WiFi power saving off until it is done"), (unsigned)fast);
   if (getCpuFrequencyMhz() != fast)
     setCpuFrequencyMhz(fast);
   WiFi.setSleep(WIFI_PS_NONE);
+  setTxPower(v.wifiLowTx ? WIFI_POWER_11dBm : WIFI_POWER_15dBm);
 }
 
 bool Options::batteryProtect() { return get().batteryProtect; }
 bool Options::cpu80()          { return get().cpu80; }
 bool Options::wifiMaxSave()    { return get().wifiMaxSave; }
+bool Options::wifiLowTx()      { return get().wifiLowTx; }
 bool Options::longFskNoCrc()   { return get().longFskNoCrc; }
 bool Options::fineFskDoppler() { return get().fineFskDoppler; }
 bool Options::crcFix1Bit()     { return get().crcFix1Bit; }

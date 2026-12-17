@@ -148,13 +148,13 @@ void ConsoleLog::add(const char* line)
   }
   char head[24];
   time_t now = time(NULL);
-  if (now > 1600000000) {
+  if (now > 1600000000 && ConsoleLog::clockSet()) {
     struct tm lt;
     localtime_r(&now, &lt);
     snprintf(head, sizeof(head), "%04d-%02d-%02d %02d:%02d:%02d ", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday,
              lt.tm_hour, lt.tm_min, lt.tm_sec);
   } else {
-    snprintf(head, sizeof(head), "(+%lus) ", (unsigned long)(millis() / 1000));   // clock not synced yet
+    snprintf(head, sizeof(head), "(+%lus) ", (unsigned long)(millis() / 1000));   // clock not set from the internet yet
   }
   size_t hl = strlen(head), ll = strlen(line);
   portENTER_CRITICAL(&mux);
@@ -255,3 +255,7 @@ uint32_t ConsoleLog::bytes()
 }
 
 uint32_t ConsoleLog::capacity() { if (!loaded) load(); return fsReady ? 2 * fileMax() : 0; }
+
+static volatile bool clockIsSet = false;
+bool ConsoleLog::clockSet() { return clockIsSet; }
+void ConsoleLog::setClockSet() { clockIsSet = true; }

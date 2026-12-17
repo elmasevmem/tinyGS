@@ -12,6 +12,7 @@ namespace Options {
     bool  batteryProtect = true;   // low battery deep sleep (LightTracker Plus)
     bool  cpu80 = false;           // CPU at 80 MHz instead of 240 MHz
     bool  wifiMaxSave = false;     // WiFi WIFI_PS_MAX_MODEM instead of the default WIFI_PS_MIN_MODEM
+    bool  wifiLowTx = false;       // WiFi transmit power 11 dBm instead of 19.5 dBm (lower current peaks, weak USB supply)
     bool  longFskNoCrc = true;     // FSK packets of 65 bytes or more: a failed software CRC is not reported, as on SX127x boards
     bool  fineFskDoppler = true;
     bool  ledBlink = true;         // board LED flashes when a packet is received (CRC ok, sent to TinyGS)
@@ -48,6 +49,7 @@ namespace Options {
   bool batteryProtect();
   bool cpu80();
   bool wifiMaxSave();
+  bool wifiLowTx();
   bool longFskNoCrc();
   bool fineFskDoppler();
   bool crcFix1Bit();
