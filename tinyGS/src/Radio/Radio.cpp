@@ -28,6 +28,7 @@
 //@estbhan
 //04/08/2023
 #include "../BitCode/BitCode.h"
+#include "../BitCode/ax100_mode5.h"
 #include "../Stats/Stats.h"
 #include "../Stats/PacketLog.h"
 #include "../Options/Options.h"
@@ -39,6 +40,20 @@ bool eInterrupt = true;
 bool noisyInterrupt = false;
 
 bool allow_decode=true;
+
+// CRC-32C (Castagnoli: poly 1EDC6F41, init and final xor FFFFFFFF, reflected), the CRC AX.100 Mode 5 frames
+// carry at the end of the payload. From the upstream beta branch (work of Stefan/OE6ISP).
+static uint32_t crc32c(const uint8_t *data, size_t len)
+{
+  uint32_t crc = 0xFFFFFFFF;
+  while (len--)
+  {
+    crc ^= *data++;
+    for (int i = 0; i < 8; i++)
+      crc = (crc & 1) ? (crc >> 1) ^ 0x82F63B78 : crc >> 1;
+  }
+  return ~crc;
+}
 
 Radio::Radio()
 #if CONFIG_IDF_TARGET_ESP32S3
@@ -834,16 +849,51 @@ uint8_t Radio::listen()
         delete[] respFrame; // Clean up original respFrame before reassignment
         respFrame=salida;
       }
+
+      // framing=10 -> AX.100 Mode 5 (GomSpace): Golay coded length, CCSDS randomised RS(255,223) block and a CRC-32C
+      // at the end of the payload. The SX126x stops at 255 bytes, so up to 3 missing bytes of a 258 byte frame are
+      // filled in by the Reed-Solomon code. From the upstream beta branch (work of Stefan/OE6ISP).
+      if (status.modeminfo.framing==10){
+        uint8_t *ax100_out = new uint8_t[AX100_M5_MAX_OUT];
+        int ax100_len = 0;
+        ax100_mode5_info_t ax100_info;
+        int ax100_result = ax100_mode5_decode(respFrame, (int)respLen, ax100_out, &ax100_len, &ax100_info);
+        if (ax100_result == 0 && ax100_len > 4) {
+          uint32_t got = ((uint32_t)ax100_out[ax100_len-4] << 24) | ((uint32_t)ax100_out[ax100_len-3] << 16) |
+                         ((uint32_t)ax100_out[ax100_len-2] << 8) | (uint32_t)ax100_out[ax100_len-1];
+          uint32_t calc = crc32c(ax100_out, ax100_len - 4);
+          Log::consoleAsync(PSTR("AX.100 Mode 5: %d byte frame, %d bit errors fixed in the length, %d byte errors fixed by Reed-Solomon, %d byte payload, CRC-32C %s"),
+                            ax100_info.frame_len, ax100_info.golay_errors, ax100_info.rs_errors, ax100_len,
+                            got == calc ? "ok" : "wrong");
+          delete[] respFrame;
+          respFrame = ax100_out;
+          respLen = (size_t)ax100_len;
+          Log::log_packet(respFrame, respLen);
+          packet_logged = true;
+          if (got != calc) {
+            status.lastPacketInfo.crc_error = true;
+            frame_error = 1;
+          }
+        } else {
+          static const char *const why[] = {"", "no data", "too short", "length not readable (Golay)", "length out of range",
+                                            "too many byte errors (Reed-Solomon)", "more than 3 bytes missing"};
+          int w = -ax100_result;
+          Log::consoleAsync(PSTR("AX.100 Mode 5: not decoded (%s)"), (w >= 1 && w <= 6) ? why[w] : "payload too short");
+          delete[] ax100_out;
+          status.lastPacketInfo.crc_error = true;
+          frame_error = 1;
+        }
+      }
       board_t board;
       ConfigManager::getInstance().getBoardConfig(board);
       // check CRC by software if pckt is <65 bytes, of if it's bigger only for modules SX126x 
       // A CRC needs its size and polynomial: when the assignment does not carry them (they read as 0) the
       // computed value is always 0 and every packet would fail, so the check is skipped (logged below).
       bool crcSettingsOk = status.modeminfo.crc_nbytes > 0 && status.modeminfo.crc_poly != 0;
-      if (status.modeminfo.crc_by_sw && !crcSettingsOk)
+      if (status.modeminfo.crc_by_sw && !crcSettingsOk && status.modeminfo.framing!=10)
         Log::consoleAsync(PSTR("CRC check skipped: the assignment has no CRC size or polynomial (%u bytes, poly %X)"),
                           (unsigned)status.modeminfo.crc_nbytes, (unsigned)status.modeminfo.crc_poly);
-      if (frame_error==0 && status.modeminfo.crc_by_sw && crcSettingsOk && ( board.L_radio==RADIO_SX1268 || board.L_radio==RADIO_SX1262 || respLen < 65 )){
+      if (frame_error==0 && status.modeminfo.framing!=10 && status.modeminfo.crc_by_sw && crcSettingsOk && ( board.L_radio==RADIO_SX1268 || board.L_radio==RADIO_SX1262 || respLen < 65 )){
         size_t newsize=respLen-status.modeminfo.crc_nbytes;
         RadioLibCRCInstance.size = status.modeminfo.crc_nbytes*8;
         RadioLibCRCInstance.poly = status.modeminfo.crc_poly;
@@ -926,7 +976,7 @@ uint8_t Radio::listen()
               respFrame[i]=(uint8_t)cad[i];
             }
           }          
-        }else{Log::consoleAsync(PSTR("CRC Check not performed"));}
+        }else if (status.modeminfo.framing!=10){Log::consoleAsync(PSTR("CRC Check not performed"));}
       }
     }
 
