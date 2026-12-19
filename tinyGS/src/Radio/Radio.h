@@ -79,6 +79,7 @@ public:
   uint32_t tleRefreshMs();       // how often loop() recomputes the satellite position and Doppler
   void tle(bool retune = true);   // retune=false: only compute the Doppler correction, the caller configures the radio
   void currentRssi();
+  void sampleFskNoise();
   int16_t moduleSleep();
   uint8_t listen();
   bool isReady() { return status.radio_ready; }

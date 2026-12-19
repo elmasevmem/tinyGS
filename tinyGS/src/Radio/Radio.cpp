@@ -640,11 +640,35 @@ int16_t Radio::moduleSleep()
 static void ledFlash();
 uint32_t Radio::lastGoodPacketMs = 0;
 
+// FSK noise level for the estimated SNR: the SX126x gives no SNR in FSK (getSNR() returns the error code -20).
+// While no packet comes in, the instantaneous RSSI is read every 2 s and averaged, skipping readings 6 dB or more
+// above the average (a packet on the air); a change of mode or receiver bandwidth starts over.
+static float fskNoise = 0;              // dBm, 0 = not measured yet
+static uint32_t fskNoiseAt = 0;
+static float fskNoiseBw = 0;
+static uint8_t fskNoiseCount = 0;
+
+void Radio::sampleFskNoise()
+{
+  if (!status.radio_ready || strcmp(status.modeminfo.modem_mode, "FSK") != 0) return;
+  if (fskNoiseAt != 0 && millis() - fskNoiseAt < 2000) return;
+  fskNoiseAt = millis() | 1;
+  if (status.modeminfo.bw != fskNoiseBw) { fskNoise = 0; fskNoiseCount = 0; fskNoiseBw = status.modeminfo.bw; }
+  float r = radioHal->getRSSI(false, true);
+  if (r < -160 || r >= 0) return;
+  if (fskNoise == 0) fskNoise = r;
+  else if (r < fskNoise + 6) fskNoise = fskNoise * 0.9f + r * 0.1f;
+  if (fskNoiseCount < 255) fskNoiseCount++;
+}
+
 uint8_t Radio::listen()
 {
   // check if the flag is set (received interruption)
   if (!received)
+  {
+    sampleFskNoise();
     return 1;
+  }
 
   // disable the interrupt service routine while
   // processing the data
@@ -688,9 +712,12 @@ uint8_t Radio::listen()
   bool sameBytes = respLen == lastLen && hash == lastHash;
   lastHash = hash;
   lastLen = respLen;
+  static float lastRawSnr = 0;          // the radio's own value: the stored one can be the FSK estimate
+  bool sameSnr = newPacketInfo.snr == lastRawSnr;
+  lastRawSnr = newPacketInfo.snr;
   if (sameBytes &&
       newPacketInfo.rssi == status.lastPacketInfo.rssi &&
-      newPacketInfo.snr == status.lastPacketInfo.snr &&
+      sameSnr &&
       newPacketInfo.frequencyerror == status.lastPacketInfo.frequencyerror)
   {
     Log::consoleAsync(PSTR("Interrupt triggered but no new data available. Check wiring and electrical interferences."));
@@ -736,6 +763,17 @@ uint8_t Radio::listen()
     status.lastPacketInfo.time[sizeof(status.lastPacketInfo.time) - 1] = '\0';
   }
 
+  // FSK: no SNR from the radio (the error code -20 comes back): estimate it as the packet RSSI minus the noise
+  // level measured with the same settings (at least 5 readings, about 10 s of listening)
+  bool snrEstimated = false;
+  if (strcmp(status.modeminfo.modem_mode, "FSK") == 0 && newPacketInfo.snr == RADIOLIB_ERR_WRONG_MODEM &&
+      fskNoise != 0 && fskNoiseCount >= 5 && fskNoiseBw == status.modeminfo.bw)
+  {
+    newPacketInfo.snr = roundf((newPacketInfo.rssi - fskNoise) * 4) / 4;   // 0.25 dB steps, as LoRa reports it
+    if (newPacketInfo.snr == RADIOLIB_ERR_WRONG_MODEM) newPacketInfo.snr += 0.25f;   // never the "no SNR" value
+    snrEstimated = true;
+  }
+
   status.lastPacketInfo.rssi = newPacketInfo.rssi;
   status.lastPacketInfo.snr = newPacketInfo.snr;
   status.lastPacketInfo.frequencyerror = newPacketInfo.frequencyerror;
@@ -761,9 +799,9 @@ uint8_t Radio::listen()
   }
 
   // print RSSI (Received Signal Strength Indicator) - use async to avoid blocking
-  Log::consoleAsync(PSTR("[%s] RSSI:\t\t%f dBm\n[%s] SNR:\t\t%f dB\n[%s] Frequency error:\t%f Hz"),
+  Log::consoleAsync(PSTR("[%s] RSSI:\t\t%f dBm\n[%s] SNR:\t\t%f dB%s\n[%s] Frequency error:\t%f Hz"),
    moduleNameString, status.lastPacketInfo.rssi, 
-   moduleNameString, status.lastPacketInfo.snr, 
+   moduleNameString, status.lastPacketInfo.snr, snrEstimated ? " (estimated: RSSI minus the FSK noise level)" : "",
    moduleNameString, status.lastPacketInfo.frequencyerror);
 
   if (state == RADIOLIB_ERR_NONE && respLen > 0)
