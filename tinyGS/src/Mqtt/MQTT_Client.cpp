@@ -320,7 +320,9 @@ void MQTT_Client::sendRx(String packet, bool noisy, String raw_packet)
   
   serializeJson(doc, buffer, bufferSize);
   Log::debugAsync(PSTR("%s"), buffer);
-  publish(buildTopic(teleTopic, topicRx).c_str(), buffer, false);
+  if (!publish(buildTopic(teleTopic, topicRx).c_str(), buffer, false) && connected())
+    Log::consoleAsync(PSTR("Packet not sent to TinyGS: the MQTT message is %u bytes, over the %u byte buffer"),
+                      (unsigned)(bufferSize - 1), (unsigned)getBufferSize());
   
   free(buffer);
 }
@@ -380,7 +382,9 @@ void MQTT_Client::sendRxFromQueue(const RxPacketMessage& msg)
   
   serializeJson(doc, buffer, bufferSize);
   Log::debugAsync(PSTR("%s"), buffer);
-  publish(buildTopic(teleTopic, topicRx).c_str(), buffer, false);
+  if (!publish(buildTopic(teleTopic, topicRx).c_str(), buffer, false) && connected())
+    Log::consoleAsync(PSTR("Packet not sent to TinyGS: the MQTT message is %u bytes, over the %u byte buffer"),
+                      (unsigned)(bufferSize - 1), (unsigned)getBufferSize());
   
   free(buffer);
 }
