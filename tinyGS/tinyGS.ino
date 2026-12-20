@@ -74,7 +74,6 @@
 #include "src/Mqtt/MQTT_Client.h"
 #include "src/Status.h"
 #include "src/Radio/Radio.h"
-#include "src/ArduinoOTA/ArduinoOTA.h"
 #include "src/OTA/OTA.h"
 #include "src/Logger/Logger.h"
 #include "src/ResetReason.h"
@@ -124,13 +123,19 @@ void configured()
   radio.init();
 }
 
+// later WiFi connections (the router dropped the station, or the WiFi was renewed after failed MQTT connections):
+// the WiFi settings (transmit power, power saving) are set again
+void wifiReconnected()
+{
+  Options::apply(true);
+}
+
 void wifiConnected()
 {
-  configManager.setWifiConnectionCallback (NULL);
+  configManager.setWifiConnectionCallback (wifiReconnected);
   //improvWiFi.onConnected (NULL);
   setupNTP ();
   displayShowConnected();
-  arduino_ota_setup();
   configManager.delay(100); // finish animation
   
   Options::apply();   // CPU 80 MHz ("Station options" or the "lowPower" advanced parameter) and WiFi power saving
@@ -313,10 +318,11 @@ void loop() {
     return;
   }
 
-  ArduinoOTA.handle();
   handleSerial();
   Battery::update();   // also while WiFi / MQTT are down, for the low battery protection
   ConsoleLog::loop();  // writes the console lines collected in RAM to flash every 30 s
+  if (brownoutLoop(ConsoleLog::clockSet()))
+    Log::console(PSTR("Brownout recorded: %u in the last 7 days"), (unsigned)brownoutsLastWeek(nullptr));
 
   if (configManager.getState () < IOTWEBCONF_STATE_AP_MODE) // not ready or not configured
   {

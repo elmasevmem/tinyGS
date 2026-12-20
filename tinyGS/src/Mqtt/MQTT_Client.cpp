@@ -64,6 +64,31 @@ espClient.setCACert(newRoot_CA);
   }
 }
 
+// The router sometimes keeps the station on a link that hardly carries data (seen at 802.11b, 1 Mbit/s): the WiFi
+// reads as connected, but DNS lookups and connections fail until the station restarts. After 3 failed MQTT
+// connections in a row with the WiFi up, the WiFi is renewed: disconnect without forgetting the settings, the WiFi
+// manager connects again (and the transmit power is set again, see wifiReconnected()). At most once in 15 min, so a
+// TinyGS server or internet outage does not keep dropping the WiFi.
+static void renewWifiIfStuck(bool mqttConnected, int rc)
+{
+  static uint8_t failures = 0;
+  static uint32_t lastRenew = 0;
+  static bool renewed = false;
+  if (mqttConnected || !WiFi.isConnected() || rc > 0)   // rc > 0: the server answered (refused the login)
+  {
+    failures = 0;
+    return;
+  }
+  if (++failures < 3 || (renewed && millis() - lastRenew < 15 * 60 * 1000UL))
+    return;
+  failures = 0;
+  renewed = true;
+  lastRenew = millis();
+  Log::console(PSTR("WiFi connected (%d dBm) but the MQTT server was not reached 3 times in a row: renewing the WiFi connection"),
+               (int)WiFi.RSSI());
+  WiFi.disconnect(false);
+}
+
 void MQTT_Client::loop()
 {
   unsigned long loopNow = millis();
@@ -148,6 +173,7 @@ void MQTT_Client::loop()
         }
       }
       reconnect();
+      renewWifiIfStuck(connected(), lastConnectRc);
       lastLoopMs = millis();
     }
   }
@@ -1158,8 +1184,21 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       snprintf(ctx, sizeof(ctx), "on %s; no pass kept against an assignment since the start", status.modeminfo.satellite);
     if (Options::ignoreServerReset())
     {
-      Log::console(PSTR("Restart requested by the TinyGS server (MQTT reset command%s) not followed: \"Ignore reset commands\" is on in Station options (%s)"),
-                   global ? ", sent to all stations" : "", ctx);
+      // the server repeats it every few minutes: the first one in full, then one line per 30 min with the count
+      static uint32_t lastResetLog = 0;
+      static uint16_t resetsNotLogged = 0;
+      if (lastResetLog == 0 || millis() - lastResetLog >= 30 * 60 * 1000UL)
+      {
+        char more[48] = "";
+        if (resetsNotLogged)
+          snprintf(more, sizeof(more), "; %u more since the last such line", (unsigned)resetsNotLogged);
+        Log::console(PSTR("Restart requested by the TinyGS server (MQTT reset command%s) not followed: \"Ignore reset commands\" is on in Station options (%s%s)"),
+                     global ? ", sent to all stations" : "", ctx, more);
+        lastResetLog = millis();
+        resetsNotLogged = 0;
+      }
+      else
+        resetsNotLogged++;
       return;
     }
     if (!global && lastKeepMs && millis() - lastKeepMs < 3 * 60 * 1000)
@@ -1386,19 +1425,28 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
         lastKeepMs = millis();   // a reset command from the server soon after this is not followed (see the reset command)
         strncpy(lastKeptSat, status.modeminfo.satellite, sizeof(lastKeptSat) - 1);
         strncpy(lastNotTakenSat, newLabel, sizeof(lastNotTakenSat) - 1);
-        static char lastSkipped[25] = "";
+        // The server offers another satellite about once a minute: one line when a pass is first kept, then at
+        // most one every 10 min with the number of offers turned down in between (they were 13 % of the log).
+        static char keptPass[25] = "";
         static uint32_t lastSkipLog = 0;
-        if (strncmp(lastSkipped, newSat, sizeof(lastSkipped) - 1) != 0 || millis() - lastSkipLog > 5 * 60 * 1000)
+        static uint16_t notLogged = 0;
+        if (strncmp(keptPass, status.modeminfo.satellite, sizeof(keptPass) - 1) != 0 || millis() - lastSkipLog > 10 * 60 * 1000)
         {
-          strncpy(lastSkipped, newSat, sizeof(lastSkipped) - 1);
+          strncpy(keptPass, status.modeminfo.satellite, sizeof(keptPass) - 1);
           lastSkipLog = millis();
+          char more[40] = "";
+          if (notLogged)
+            snprintf(more, sizeof(more), "; %u more turned down before", (unsigned)notLogged);
+          notLogged = 0;
           if (newKnown)
-            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f left this pass); not switching to %s (az %.0f, el %.0f, %d min / score %.1f)"),
-                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, naz, nel, newLeft, newScore);
+            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f left this pass); not switching to %s (az %.0f, el %.0f, %d min / score %.1f)%s"),
+                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, naz, nel, newLeft, newScore, more);
           else
-            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f left this pass); not switching to %s (no orbit data)"),
-                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel);
+            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f left this pass); not switching to %s (no orbit data)%s"),
+                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, more);
         }
+        else
+          notLogged++;
         return;
       }
     }
@@ -1977,6 +2025,11 @@ void MQTT_Client::begin()
 
 
 int MQTT_Client::voltage() {
+#if CONFIG_IDF_TARGET_ESP32S3
+  // GPIO36 is not an ADC pin on the ESP32-S3 (on Heltec V3 boards it switches Vext): the reading always failed
+  // and gave 0. The server expects a raw ADC value here, so 0 is sent without reading.
+  return 0;
+#endif
   int medianVoltage;
   int length = 21;
   int voltages[22];

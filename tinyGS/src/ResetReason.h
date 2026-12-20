@@ -7,6 +7,11 @@ void setRestartCause(const char* cause);
 // the cause saved before this boot's software restart, "" if none
 const char* restartCause();
 
+// Brownouts of the last 7 days (NVS). brownoutLoop() records this boot if it was a brownout, once the clock is
+// set (call from loop() with ConsoleLog::clockSet()); true when it recorded one.
+bool brownoutLoop(bool clockSet);
+uint8_t brownoutsLastWeek(uint32_t* last);   // count; last: time of the newest, 0 if none
+
 // Why the board restarted last time, for the console, the OLED and the dashboard. A crash (panic, watchdog)
 // leaves no line in the console log, so this is the only trace of it.
 inline bool resetWasCrash()

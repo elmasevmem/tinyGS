@@ -854,7 +854,8 @@ uint8_t Radio::listen()
         }
         uint8_t *ax25bin;
         size_t sizeAx25bin=0;
-        ax25bin=new uint8_t[buffSize_pck];
+        // at least 12 bytes: "Frame error!" is written over it below when the frame cannot be decoded
+        ax25bin=new uint8_t[buffSize_pck < 12 ? 12 : buffSize_pck];
         frame_error=BitCode::nrz2ax25(respFrame_fsk,buffSize_pck,ax25bin,&sizeAx25bin,status.modeminfo.framing);
         delete[] respFrame_fsk; // Clean up respFrame_fsk
         if (frame_error!=0){
@@ -931,7 +932,7 @@ uint8_t Radio::listen()
       if (status.modeminfo.crc_by_sw && !crcSettingsOk && status.modeminfo.framing!=10)
         Log::consoleAsync(PSTR("CRC check skipped: the assignment has no CRC size or polynomial (%u bytes, poly %X)"),
                           (unsigned)status.modeminfo.crc_nbytes, (unsigned)status.modeminfo.crc_poly);
-      if (frame_error==0 && status.modeminfo.framing!=10 && status.modeminfo.crc_by_sw && crcSettingsOk && ( board.L_radio==RADIO_SX1268 || board.L_radio==RADIO_SX1262 || respLen < 65 )){
+      if (frame_error==0 && status.modeminfo.framing!=10 && status.modeminfo.crc_by_sw && crcSettingsOk && respLen > status.modeminfo.crc_nbytes && respLen >= 2 && ( board.L_radio==RADIO_SX1268 || board.L_radio==RADIO_SX1262 || respLen < 65 )){
         size_t newsize=respLen-status.modeminfo.crc_nbytes;
         RadioLibCRCInstance.size = status.modeminfo.crc_nbytes*8;
         RadioLibCRCInstance.poly = status.modeminfo.crc_poly;
@@ -1009,6 +1010,10 @@ uint8_t Radio::listen()
             status.lastPacketInfo.crc_error = true;
             Log::consoleAsync(PSTR("Error_CRC"));
             const char cad[] = "Error_CRC";
+            if (respLen < 9) {   // a short packet: make room for the 9 byte text
+              delete[] respFrame;
+              respFrame = new uint8_t[9];
+            }
             respLen=9;
             for (int i=0;i<9;i++){
               respFrame[i]=(uint8_t)cad[i];
@@ -1044,7 +1049,7 @@ uint8_t Radio::listen()
       if (filter_size) { want[3 * filter_size - 1] = 0; got[3 * filter_size - 1] = 0; }
 
       // if the msg start with tiny (test packet) remove filter
-      if (respFrame[0] == 0x54 && respFrame[1] == 0x69 && respFrame[2] == 0x6e && respFrame[3] == 0x79)
+      if (respLen >= 4 && respFrame[0] == 0x54 && respFrame[1] == 0x69 && respFrame[2] == 0x6e && respFrame[3] == 0x79)
         filter_flag = false;
 
       if (filter_flag)

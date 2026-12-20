@@ -413,6 +413,21 @@ void ConfigManager::handleDashboard()
   s += "<tr><td>SoC temp. </td><td id=\"pwtemp\">" + String(Battery::socTemp(), 1) + " &deg;C</td></tr>";
   s += "<tr><td>Boot time </td><td id=\"pwboot\">" + bootString() + "</td></tr>";
   s += "<tr><td>Last restart </td><td>" + String(resetWasCrash() ? "<span class='R'>" : "") + resetReasonText() + (resetWasCrash() ? "</span>" : "") + (restartCause()[0] ? ": " + htmlEscape(restartCause()) : String("")) + "</td></tr>";
+  {
+    uint32_t last;
+    uint8_t n = brownoutsLastWeek(&last);
+    String b = String(n);
+    if (n)
+    {
+      time_t t = last;
+      struct tm lt;
+      localtime_r(&t, &lt);
+      char when[24];
+      strftime(when, sizeof(when), " (last %d.%m %H:%M)", &lt);
+      b = "<span class='R'>" + b + when + "</span>";
+    }
+    s += "<tr><td>Brownouts, 7 days </td><td>" + b + "</td></tr>";
+  }
   s += F("</table></div>");
   if (Battery::available())
     sendPgm("", BATTERY_HISTORY_BLOCK, "");
@@ -726,6 +741,25 @@ static WebServer* perfServer = nullptr;
 static void sendPerfChunk(const String& c)
 {
   perfServer->sendContent(c);
+}
+
+// The packet log (up to 1 MB) and the console log take minutes over a slow WiFi link, and the web server holds
+// the main loop meanwhile. Between chunks the radio keeps receiving and, only while it is connected, the MQTT
+// connection is kept alive: no new connection is made here (a TLS connect waits up to 15 s and would break the
+// download), and the console log is not written to flash while it is being read.
+static void sendDownloadChunk(const String& c)
+{
+  perfServer->sendContent(c);
+  static uint32_t lastService = 0;
+  if (millis() - lastService < 200)
+    return;
+  lastService = millis();
+  Radio& radio = Radio::getInstance();
+  if (radio.isReady())
+    radio.listen();
+  MQTT_Client& mqtt = MQTT_Client::getInstance();
+  if (mqtt.connected())
+    mqtt.PubSubClient::loop();
 }
 
 // The dashboard scripts as one file. The dashboard asks for it with ?v=<firmware version>, so the browser keeps it
@@ -1076,8 +1110,10 @@ void ConfigManager::handlePacketsCsv()
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, F("text/csv"), "");
   perfServer = &server;
-  PacketLog::writeCsv(sendPerfChunk);
+  Options::boost();   // CPU, WiFi power saving off, full transmit power: the download is faster
+  PacketLog::writeCsv(sendDownloadChunk);
   server.sendContent("");
+  Options::apply();
 }
 
 // Console log kept in flash (ConsoleLog), oldest first
@@ -1096,8 +1132,10 @@ void ConfigManager::handleConsoleTxt()
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, F("text/plain; charset=UTF-8"), "");
   perfServer = &server;
-  ConsoleLog::writeText(sendPerfChunk);
+  Options::boost();
+  ConsoleLog::writeText(sendDownloadChunk);
   server.sendContent("");
+  Options::apply();
 }
 
 void ConfigManager::handleConsoleClear()

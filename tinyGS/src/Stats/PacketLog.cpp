@@ -167,10 +167,17 @@ namespace {
   }
 }
 
+// While the CSV is being sent the radio keeps receiving (see the download in ConfigManager); a packet written then
+// could land in the file being read or make the files rotate under it. Those packets still go to TinyGS but are
+// not added to the log; their number is written to the console at the end.
+static bool exporting = false;
+static uint16_t notLoggedWhileExporting = 0;
+
 void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint8_t* data, size_t dataLen)
 {
   if (!loaded) load();
   if (!fsReady) return;
+  if (exporting) { notLoggedWhileExporting++; return; }
   if (rawLen > 2048) rawLen = 2048;
   bool same = data == nullptr || (dataLen == rawLen && memcmp(raw, data, rawLen) == 0);
   if (same) dataLen = 0;
@@ -236,8 +243,14 @@ void PacketLog::writeCsv(void (*send)(const String&))
   if (!loaded) load();
   String c = F("time_utc,satellite,mode,frequency_mhz,doppler_hz,rssi_dbm,snr_db,frequency_error_hz,crc_error,filtered,sent_to_tinygs,raw_bytes,data_bytes,raw_hex,data_hex,elevation_deg,azimuth_deg,distance_km,doppler_now_hz,doppler_rate_hz_s,freq_offset_hz,crc_fixed_1bit\r\n");
   if (fsReady) {
+    exporting = true;
+    notLoggedWhileExporting = 0;
     csvFile(FILES[cur ^ 1], c, send);   // older file first
     csvFile(FILES[cur], c, send);
+    exporting = false;
+    if (notLoggedWhileExporting)
+      Log::console(PSTR("Packet log: %u packets received during the CSV download were sent to TinyGS but not added to the log"),
+                   (unsigned)notLoggedWhileExporting);
   }
   send(c);
 }

@@ -101,9 +101,11 @@ void Options::save(const Values& nv)
 const Options::Values& Options::get() { if (!loaded) load(); return v; }
 
 static void setTxPower(wifi_power_t p);
+static int lastTxPower = -1000;   // the transmit power set last, -1000: set it again
 
-void Options::apply()
+void Options::apply(bool reconnected)
 {
+  if (reconnected) lastTxPower = -1000;   // a new WiFi connection: set the transmit power again
   if (!loaded) load();
   // the "lowPower" advanced parameter keeps working as before
   bool slow = v.cpu80 || ConfigManager::getInstance().getLowPower();
@@ -124,11 +126,10 @@ void Options::apply()
 // WiFi transmit power: logged when it changes, with the router's signal so a too low setting shows
 static void setTxPower(wifi_power_t p)
 {
-  static int last = -1000;
-  if ((int)p == last || !WiFi.isConnected())
+  if ((int)p == lastTxPower || !WiFi.isConnected())
     return;
   WiFi.setTxPower(p);
-  last = (int)p;
+  lastTxPower = (int)p;
   Log::console(PSTR("WiFi transmit power %.1f dBm (router signal %d dBm)"), (int)p / 4.0f, (int)WiFi.RSSI());
 }
 
