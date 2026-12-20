@@ -41,9 +41,9 @@ Bu belge, bu çatalda (fork) Claude Code ile yapılan çalışmanın özetidir. 
 | `fix/mqtt-buffer-long-fsk-upstream` | Upstream `beta`'ya önerilecek MQTT tampon düzeltmesi (9bd49d0). PR açılmadı; kullanıcı "kalsın, silme" dedi |
 
 **Sürüm zinciri (bu oturumda):**
-31c09c9 (Listen düğmesi) → 3d3a9b7 (kanal tutma) → a615503 (bellek + güncelleme yeniden deneme) → 3eaaf40 (koyu tema) → 86f81f2 (düşük WiFi gücü, saat düzeltmesi) → 4132477 (koyu temada logo) → 0942476 (AX.100 Mode 5 + MQTT 1280) → **e353c75 (FSK tahmini SNR)**.
+31c09c9 (Listen düğmesi) → 3d3a9b7 (kanal tutma) → a615503 (bellek + güncelleme yeniden deneme) → 3eaaf40 (koyu tema) → 86f81f2 (düşük WiFi gücü, saat düzeltmesi) → 4132477 (koyu temada logo) → 0942476 (AX.100 Mode 5 + MQTT 1280) → e353c75 (FSK tahmini SNR) → cbfa35e (MQTT kopma nedenleri, Antigravity) → **484d4c0 (pil geçmişi 30 dk, CCSDS tabloları const; ~10.5 KB statik RAM kazancı, 136 → 125.8 KB)**.
 
-Kartta şu an **e353c75** çalışıyor. `builds` dalının son commit'i a3d39ed.
+`builds` dalının son commit'i d85a0ed (484d4c0). 20 Aralık'ta MQTT kopmaları ve web yavaşlığı incelendi: panel açılınca ana döngü 10–23 sn duruyor ("loop paused"), MQTT keep-alive 15 sn olduğu için bağlantı kopuyor. Test için kart bir süre 4132477'ye döndürüldü; sonra 484d4c0 yayınlandı. İzlenmeye devam.
 
 ## 4. Derleme ve yayın rutini (yalnız Heltec)
 
