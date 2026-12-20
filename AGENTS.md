@@ -41,9 +41,9 @@ Bu belge, bu çatalda (fork) Claude Code ile yapılan çalışmanın özetidir. 
 | `fix/mqtt-buffer-long-fsk-upstream` | Upstream `beta`'ya önerilecek MQTT tampon düzeltmesi (9bd49d0). PR açılmadı; kullanıcı "kalsın, silme" dedi |
 
 **Sürüm zinciri (bu oturumda):**
-31c09c9 (Listen düğmesi) → 3d3a9b7 (kanal tutma) → a615503 (bellek + güncelleme yeniden deneme) → 3eaaf40 (koyu tema) → 86f81f2 (düşük WiFi gücü, saat düzeltmesi) → 4132477 (koyu temada logo) → 0942476 (AX.100 Mode 5 + MQTT 1280) → e353c75 (FSK tahmini SNR) → cbfa35e (MQTT kopma nedenleri, Antigravity) → 484d4c0 (pil geçmişi 30 dk, CCSDS tabloları const; ~10.5 KB statik RAM kazancı, 136 → 125.8 KB) → **a764571 (MQTT keep-alive 60 sn, DNS hatası doğru yazılıyor)**.
+31c09c9 (Listen düğmesi) → 3d3a9b7 (kanal tutma) → a615503 (bellek + güncelleme yeniden deneme) → 3eaaf40 (koyu tema) → 86f81f2 (düşük WiFi gücü, saat düzeltmesi) → 4132477 (koyu temada logo) → 0942476 (AX.100 Mode 5 + MQTT 1280) → e353c75 (FSK tahmini SNR) → cbfa35e (MQTT kopma nedenleri, Antigravity) → 484d4c0 (pil geçmişi 30 dk, CCSDS tabloları const; ~10.5 KB statik RAM kazancı, 136 → 125.8 KB) → a764571 (MQTT keep-alive 60 sn, DNS hatası doğru yazılıyor) → **66fbf69 (hafif gösterge paneli: betikler app.js'te tarayıcıda saklanıyor, harita tarayıcıda çiziliyor, sayfa gizliyken istek yok; WiFi sinyal grafiği; gürültü+WiFi geçmişi 24 sa/5 dk + 7 gün/30 dk; konsol tamponu 8 KB; logo kaldırıldı; statik RAM 110.9 KB)**.
 
-`builds` dalı a764571 sürümünü taşıyor. 20 Aralık'ta MQTT kopmaları ve web yavaşlığı incelendi: panel açılınca ana döngü 10–23 sn duruyor ("loop paused"), MQTT keep-alive 15 sn olduğu için bağlantı kopuyor. Test için kart bir süre 4132477'ye döndürüldü; sonra 484d4c0 ve a764571 yayınlandı. İzlenmeye devam.
+`builds` dalı 66fbf69 sürümünü taşıyor. Eski sürümler `heltec-stick-v3/archive/fw-<hash>.bin` içinde; en yeni 7 eski sürüm `builds.json`'da da listeli, kart "Update from GitHub" sayfasından geri kurabiliyor (66fbf69'dan itibaren). 20 Aralık'ta MQTT kopmaları ve web yavaşlığı incelendi: panel açılınca ana döngü 10–23 sn duruyor ("loop paused"), MQTT keep-alive 15 sn olduğu için bağlantı kopuyor. Test için kart bir süre 4132477'ye döndürüldü; sonra 484d4c0 ve a764571 yayınlandı. İzlenmeye devam.
 
 ## 4. Derleme ve yayın rutini (yalnız Heltec)
 
@@ -86,6 +86,7 @@ Her adım bir öncekinin başarısına bağlıdır; biri başarısız olursa dur
      ```
      (cd heltec-stick-v3 && sha256sum *.bin > SHA256SUMS)
      ```
+   - **Yedek:** Yeni sürümü koymadan önce eski `firmware.bin`'i `heltec-stick-v3/archive/fw-<eski>.bin` olarak kopyala. `builds.json`'a en başa yeni sürüm, ardından en yeni 7 eski sürüm (`"file": "archive/fw-<hash>.bin"`, kısa not) girsin; toplam en fazla 8 (kartta `MAX_BUILDS`). `archive/README.md` tablosuna satır ekle ve `(cd heltec-stick-v3/archive && sha256sum *.bin > SHA256SUMS)` çalıştır.
    - Commit edip gönder:
      ```
      git push origin HEAD:builds
