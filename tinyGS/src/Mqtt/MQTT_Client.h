@@ -133,6 +133,7 @@ private:
   uint8_t connectionAtempts = 0;
   bool scheduledRestart = false;
   bool everConnected = false;
+  int lastConnectRc = 0;     // result of the last failed connect (DNS failures included)
   bool wasConnected = false;
   unsigned long connectedSinceMs = 0;
   unsigned long lastLoopMs = 0;

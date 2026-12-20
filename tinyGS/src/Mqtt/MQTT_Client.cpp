@@ -101,7 +101,7 @@ void MQTT_Client::loop()
       if (connectionAtempts > 1)
       {
         Log::console(PSTR("Attempting MQTT connection... (retry %u, prev rc=%d, WiFi %d dBm)"),
-                     (unsigned)(connectionAtempts - 1), state(), rssi);
+                     (unsigned)(connectionAtempts - 1), lastConnectRc, rssi);
       }
       else if (!everConnected)
       {
@@ -119,10 +119,15 @@ void MQTT_Client::loop()
         if (dropWifiLost)
         {
           if (dropWifiReason)
-            Log::console(PSTR("Attempting MQTT connection... (WiFi lost: %s (%u) after %s, WiFi %d dBm)"),
-                         WiFi.disconnectReasonName((wifi_err_reason_t)dropWifiReason), (unsigned)dropWifiReason, up, rssi);
-          else
-            Log::console(PSTR("Attempting MQTT connection... (WiFi disconnected after %s, WiFi %d dBm)"), up, rssi);
+          {
+            char sig[20] = "WiFi not connected";   // no signal reading while the WiFi is down
+            if (WiFi.isConnected()) snprintf(sig, sizeof(sig), "WiFi %d dBm", rssi);
+            if (dropWifiReason)
+              Log::console(PSTR("Attempting MQTT connection... (WiFi lost: %s (%u) after %s, %s)"),
+                           WiFi.disconnectReasonName((wifi_err_reason_t)dropWifiReason), (unsigned)dropWifiReason, up, sig);
+            else
+              Log::console(PSTR("Attempting MQTT connection... (WiFi disconnected after %s, %s)"), up, sig);
+          }
         }
         else if (dropState == MQTT_CONNECTION_TIMEOUT)
         {
@@ -238,6 +243,21 @@ void MQTT_Client::reconnect()
   char clientId[13];
   sprintf(clientId, "%04X%08X", (uint16_t)(chipId >> 32), (uint32_t)chipId);
 
+  // Resolve the server name first: when the lookup fails inside connect(), the TLS client keeps the error
+  // code of the previous attempt and an old TLS error would be logged instead of the DNS failure.
+  // The address is cached, so connect() does not ask the router again.
+  if (WiFi.isConnected())
+  {
+    IPAddress ip;
+    if (WiFi.hostByName(configManager.getMqttServer(), ip) != 1)
+    {
+      status.mqtt_connected = false;
+      lastConnectRc = MQTT_CONNECT_FAILED;
+      Log::console(PSTR("MQTT connect failed: DNS lookup failed (WiFi %d dBm)"), WiFi.RSSI());
+      return;
+    }
+  }
+
   if (connect(clientId, configManager.getMqttUser(), configManager.getMqttPass(), buildTopic(teleTopic, topicStatus).c_str(), 2, false, "0"))
   {
     yield();
@@ -257,6 +277,7 @@ void MQTT_Client::reconnect()
     status.mqtt_connected = false;
     int rc = state();
     int rssi = WiFi.RSSI();
+    lastConnectRc = rc;
 
     switch (rc)
     {
@@ -1950,6 +1971,9 @@ void MQTT_Client::begin()
   }
   ConfigManager &configManager = ConfigManager::getInstance();
   setServer(configManager.getMqttServer(), configManager.getMqttPort());
+  // keep-alive 60 s instead of 15 s: a web page sent to a slow browser can hold the main loop for 10-25 s,
+  // and with 15 s (the server closes after about 22 s of silence) the MQTT connection was lost
+  setKeepAlive(60);
   setCallback(manageMQTTDataCallback);
 }
 
