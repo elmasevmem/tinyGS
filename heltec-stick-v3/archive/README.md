@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| 28985bd | 2026-12-20 | Safer file upload (no restart without a complete image). |
 | 66fbf69 | 2026-12-20 | Lighter dashboard, WiFi signal history. |
 | a764571 | 2026-12-20 | MQTT keep-alive 60 s, DNS failures logged correctly. |
 | 484d4c0 | 2026-12-20 | battery history every 30 min, 10 KB more free RAM. |

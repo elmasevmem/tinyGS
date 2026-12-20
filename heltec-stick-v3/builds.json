@@ -2,10 +2,18 @@
  {
   "name": "heltec-stick-v3",
   "title": "Heltec Wireless Stick V3",
+  "commit": "5d1b9ad",
+  "date": "2026-12-20",
+  "notes": "Smart satellite selection with turned-down assignments taken up again, fine FSK Doppler, single-bit CRC fix, packet log CSV, console log in flash (without hex dumps), coloured dashboard console, station performance with WiFi signal history, lighter dashboard (scripts kept by the browser), battery reading and history (calibrated from Station options), local frequency offset option, restart reason on the OLED and dashboard, goes on with the last satellite after a restart, update from GitHub, file upload that survives short WiFi stalls, full WiFi transmit power while updating. Compact 64x32 display pages. No 410 MHz limit (SX1262). Updates from the TinyGS server are off.",
+  "file": "firmware.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
   "commit": "28985bd",
   "date": "2026-12-20",
-  "notes": "Smart satellite selection with turned-down assignments taken up again, fine FSK Doppler, single-bit CRC fix, packet log CSV, console log in flash (without hex dumps), coloured dashboard console, station performance with WiFi signal history, lighter dashboard (scripts kept by the browser), battery reading and history (calibrated from Station options), local frequency offset option, restart reason on the OLED and dashboard, goes on with the last satellite after a restart, update from GitHub, file upload that survives short WiFi stalls. Compact 64x32 display pages. No 410 MHz limit (SX1262). Updates from the TinyGS server are off.",
-  "file": "firmware.bin"
+  "notes": "Older version: safer file upload.",
+  "file": "archive/fw-28985bd.bin"
  },
  {
   "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
   "date": "2026-12-19",
   "notes": "Older version: AX.100 Mode 5 decoder, 1280 byte MQTT buffer.",
   "file": "archive/fw-0942476.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "4132477",
-  "date": "2026-12-18",
-  "notes": "Older version (18 Dec): dark theme, before the AX.100 decoder.",
-  "file": "archive/fw-4132477.bin"
  }
 ]
