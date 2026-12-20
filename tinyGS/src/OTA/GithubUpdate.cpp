@@ -177,7 +177,9 @@ static bool checkInner(String& error)
     b.notes = o["notes"] | "";
     b.file = o["file"] | "";
     b.size = o["size"] | 0;
-    if (b.file.length() && b.file.indexOf('/') < 0 && b.file.endsWith(".bin"))   // only files next to the manifest
+    // only files next to the manifest, or older builds kept in its "archive" folder
+    bool here = b.file.indexOf('/') < 0 || (b.file.startsWith("archive/") && b.file.indexOf('/', 8) < 0);
+    if (b.file.length() && here && b.file.indexOf("..") < 0 && b.file.endsWith(".bin"))
       buildCount++;
   }
   loaded = true;

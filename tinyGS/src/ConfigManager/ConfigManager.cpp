@@ -137,10 +137,10 @@ ConfigManager::ConfigManager()
   }
 {
   server.on(ROOT_URL, [this] { handleRoot(); });
-  server.on(LOGO_URL, [this] { handleImage(LOGO_PNG, sizeof(LOGO_PNG)); });
  // server.on(FAVICON_URL, [this] { handleImage(FAVICON_PNG, sizeof(FAVICON_PNG)); });
   server.on(CONFIG_URL, [this] { handleConfig(); });
   server.on(DASHBOARD_URL, [this] { handleDashboard(); });
+  server.on(APPJS_URL, [this] { handleAppJs(); });
   server.on(RESTART_URL, [this] { handleRestart(); });
   server.on(REFRESH_CONSOLE_URL, [this] { handleRefreshConsole(); });
   server.on(REFRESH_WORLDMAP_URL, [this] { handleRefreshWorldmap(); });
@@ -220,7 +220,7 @@ void ConfigManager::handleRoot()
   s += "<style>" + String(FPSTR(IOTWEBCONF_HTML_STYLE_INNER)) + "</style>";
   s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
   s += FPSTR(IOTWEBCONF_HTML_BODY_INNER);
-  s += "<div><img src=\"" + String(LOGO_URL) + "\"></div><br/>";
+  s += FPSTR(PAGE_TITLE_HTML);
   if ((getMqttServer()[0] == '\0') || (getMqttUser()[0] == '\0') || (getMqttPass()[0] == '\0')) {
     s += F("<div>Device is not connected to tinyGS:</div>"); 
     s += F("<table style=\"width:75%;\">");
@@ -291,55 +291,18 @@ void ConfigManager::handleDashboard()
   };
   sendPgm("<style>", IOTWEBCONF_HTML_STYLE_INNER, "</style>");
   sendPgm("<style>", IOTWEBCONF_DASHBOARD_STYLE_INNER, "</style>");
-  sendPgm("<script>", IOTWEBCONF_CONSOLE_SCRIPT, "</script>");
-  sendPgm("<script>", IOTWEBCONF_WORLDMAP_SCRIPT, "</script>");
-  if (Battery::available())
-    sendPgm("<script>", BATTERY_HISTORY_SCRIPT, "</script>");
-  sendPgm("<script>", PERF_SCRIPT, "</script>");
-  sendPgm("<script>", SEL_SCRIPT, "</script>");
+  // The scripts (about 21 KB) are one file the browser keeps: its URL changes with the firmware version, so a
+  // new version is fetched once and the dashboard sends only its own HTML afterwards.
+  s += "<script src='" + String(APPJS_URL) + "?v=" + String(status.git_version) + "'></script>";
   s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
   s += FPSTR(IOTWEBCONF_DASHBOARD_BODY_INNER);
-  s += "<div><img src=\"" + String(LOGO_URL) + "\"></div><br/>";
+  s += FPSTR(PAGE_TITLE_HTML);
     // build svg of world map with animated satellite position
-  uint ix = 0;
-  uint sx;
-  String svg = "<div style=""margin-left:35px""><svg width""100%"" height=""auto"" viewBox=""0 0 262 134"" xmlns=""http://www.w3.org/2000/svg"">";
-  svg += "<rect x=""1"" y=""1"" width=""262"" height=""134"" stroke=""gray"" fill=""none"" stroke-width=""2"" />";
-  for (uint y = 0; y < earth_height; y++)
-  {
-    uint n = 0;
-    for (uint x = 0; x < earth_width / 8; x++)
-    {
-      for (uint i = 0; i < 8; i++)
-      {
-        if ((earth_bits[ix] >> i) & 1)
-        {
-          if (n == 0)
-          {
-            sx = (x * 8) + i;
-          }
-          n++;
-        }
-        if (!((earth_bits[ix] >> i) & 1) || ((x == earth_width / 8 - 1) && (i == 7)))
-        {
-          if (n > 0)
-          {
-            // append current land pixel string
-            svg += "<rect x="""+ String(sx * 2 + 3) + """ y=""" + String(y * 2 + 3) + """ width=""" + String(n * 2) + """ height=""2"" />";
-            n = 0;
-          }
-        }
-      }
-      ix++;
-    }
-  }
-  // add animated satellite position
-  svg += "<circle id=""wmsatpos"" cx=""" + String(status.satPos[0] * 2 + 3) + """ cy=""" + String(status.satPos[1] * 2 + 3) + """ stroke=""red"" fill=""none"" stroke-width=""2"">";
-  svg += "  <animate attributeName=""r"" values=""2;4;6"" dur=""0.75s"" repeatCount=""indefinite"" />";
-  svg += "</circle>";
-  svg += "</svg></div>";
-  s += svg;
-  svg = "";
+  // the land is drawn by the browser (wmDraw() in app.js); only the satellite position comes from here
+  s += "<div style='margin-left:35px'><svg width='100%' height='auto' viewBox='0 0 262 134' xmlns='http://www.w3.org/2000/svg'>"
+       "<rect x='1' y='1' width='262' height='134' stroke='gray' fill='none' stroke-width='2'/><g id='wmland'></g>";
+  s += "<circle id='wmsatpos' cx='" + String(status.satPos[0] * 2 + 3) + "' cy='" + String(status.satPos[1] * 2 + 3) + "' stroke='red' fill='none' stroke-width='2'>"
+       "<animate attributeName='r' values='2;4;6' dur='0.75s' repeatCount='indefinite'/></circle></svg></div>";
   flush();
 
 
@@ -750,6 +713,32 @@ static void sendPerfChunk(const String& c)
   perfServer->sendContent(c);
 }
 
+// The dashboard scripts as one file. The dashboard asks for it with ?v=<firmware version>, so the browser keeps it
+// until the firmware changes (about 21 KB not sent again at every page load).
+void ConfigManager::handleAppJs()
+{
+  if (!checkAuth())
+    return;
+  server.sendHeader(F("Cache-Control"), F("private, max-age=31536000, immutable"));
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, F("application/javascript"), "");
+  server.sendContent_P(IOTWEBCONF_CONSOLE_SCRIPT);
+  server.sendContent("\n");
+  server.sendContent_P(IOTWEBCONF_WORLDMAP_SCRIPT);
+  server.sendContent("\n");
+  server.sendContent_P(WORLDMAP_DRAW_SCRIPT);
+  server.sendContent("\n");
+  if (Battery::available()) {
+    server.sendContent_P(BATTERY_HISTORY_SCRIPT);
+    server.sendContent("\n");
+  }
+  server.sendContent_P(PERF_SCRIPT);
+  server.sendContent("\n");
+  server.sendContent_P(SEL_SCRIPT);
+  server.sendContent("\n");
+  server.sendContent("");
+}
+
 // Station performance as JSON, see Stats::writeJson()
 void ConfigManager::handlePerf()
 {
@@ -759,7 +748,9 @@ void ConfigManager::handlePerf()
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, F("application/json"), "");
   perfServer = &server;
-  Stats::writeJson(sendPerfChunk);
+  // ?r=hours: the dashboard asks for 24 (5 min points) or 168 (30 min points)
+  long hours = server.hasArg("r") ? server.arg("r").toInt() : 24;
+  Stats::writeJson(sendPerfChunk, hours < 1 ? 24 : (hours > 168 ? 168 : hours));
   server.sendContent("");
 }
 
@@ -1132,7 +1123,7 @@ void ConfigManager::handleRestart()
     g += "<style>" + String(FPSTR(IOTWEBCONF_HTML_STYLE_INNER)) + "</style>";
     g += FPSTR(IOTWEBCONF_HTML_HEAD_END);
     g += FPSTR(IOTWEBCONF_HTML_BODY_INNER);
-    g += "<div><img src=\"" + String(LOGO_URL) + "\"></div><br/>";
+    g += FPSTR(PAGE_TITLE_HTML);
     g += "<form method='post' action='" + String(RESTART_URL) + "'><button type='submit'>Restart the station</button></form><br />";
     g += "<button onclick=\"window.location.href='/';\">Go Back</button>";
     g += FPSTR(IOTWEBCONF_HTML_END);
@@ -1150,7 +1141,7 @@ void ConfigManager::handleRestart()
   s += "<meta http-equiv=\"refresh\" content=\"8; url=/\">";
   s += FPSTR(IOTWEBCONF_HTML_HEAD_END);
   s += FPSTR(IOTWEBCONF_HTML_BODY_INNER);
-  s += "<div><img src=\"" + String(LOGO_URL) + "\"></div><br/>";
+  s += FPSTR(PAGE_TITLE_HTML);
   s += "Ground Station is restarting...<br /><br/>";
   s += FPSTR(IOTWEBCONF_HTML_END);
 

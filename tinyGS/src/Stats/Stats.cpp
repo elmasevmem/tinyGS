@@ -1,5 +1,6 @@
 #include "Stats.h"
 #include <LittleFS.h>
+#include <WiFi.h>
 #include <AioP13.h>
 #include "../Storage/Storage.h"
 #include "../Status.h"
@@ -11,29 +12,48 @@
 extern Status status;
 
 namespace {
-  // ---- noise floor: sampled every 60 s, one averaged point every 5 min, last 7 days ----
-  const uint32_t NOISE_SAMPLE_MS  = 60000;
-  const uint32_t NOISE_INTERVAL_S = 300;
-  const size_t   NOISE_LEN        = 2016;         // 7 days
-  const uint8_t  NOISE_SAVE_EVERY = 6;          // write to flash every 30 min
-  const char*    NOISE_FILE       = "/noise.bin";
+  // ---- noise floor and WiFi signal: sampled every 60 s. One point every 5 min is kept for 24 h, and one every
+  // 30 min (averaged from those) for 7 days: 5 KB of RAM instead of 12 KB for 5 min points over 7 days ----
+  const uint32_t SAMPLE_MS       = 60000;
+  const uint32_t FINE_S          = 300;
+  const size_t   FINE_LEN        = 288;          // 24 h
+  const uint32_t COARSE_S        = 1800;
+  const size_t   COARSE_LEN      = 336;          // 7 days
+  const uint8_t  FINE_SAVE_EVERY = 6;            // the 5 min points are written every 30 min
+  const char*    OLD_NOISE_FILE  = "/noise.bin"; // 5 min noise points for 7 days (before the WiFi signal was kept)
+  const char*    FINE_FILE       = "/hist5.bin";
+  const char*    COARSE_FILE     = "/hist30.bin";
+  const int8_t   WIFI_LOST       = -128;         // wMin: the WiFi was disconnected during this interval
 
-  struct __attribute__((packed)) NoisePoint { uint32_t t; int16_t dbm10; };
-  NoisePoint noise[NOISE_LEN];
-  size_t   noiseHead = 0, noiseCount = 0;
-  float    noiseSum = 0;
-  uint16_t noiseSamples = 0;
+  // dbm10: noise floor x10, wAvg / wMin: WiFi signal in dBm, average and lowest; 0 = no reading
+  struct __attribute__((packed)) Point { uint32_t t; int16_t dbm10; int8_t wAvg; int8_t wMin; };
+  struct Ring {
+    Point* p; size_t len; size_t head; size_t count;
+    const Point& at(size_t i) const { return p[(head + i) % len]; }
+    void push(const Point& x) { if (count < len) { p[(head + count) % len] = x; count++; } else { p[head] = x; head = (head + 1) % len; } }
+  };
+  Point fineBuf[FINE_LEN], coarseBuf[COARSE_LEN];
+  Ring fine = { fineBuf, FINE_LEN, 0, 0 }, coarse = { coarseBuf, COARSE_LEN, 0, 0 };
+  uint8_t fineUnsaved = 0, coarseUnsaved = 0;
+  bool    histNeedRewrite = false;
+  bool    converting = false;      // no file writes while the old file is converted
   uint32_t lastSample = 0;
   uint32_t lastPointT = 0;
-  uint8_t  noiseUnsaved = 0;
-  bool     noiseNeedRewrite = false;
+  // samples of the current 5 min point
+  float    nSum = 0; uint16_t nCnt = 0;
+  int32_t  wSum = 0; uint16_t wCnt = 0; int8_t wMinAcc = 0; bool wLost = false;
+  volatile uint16_t wifiDrops = 0;   // WiFi disconnect events (WiFi event task)
+  // 5 min points of the current 30 min point
+  uint32_t cBucket = 0, cLastT = 0;
+  float    cN = 0; uint16_t cNc = 0; int32_t cW = 0; uint16_t cWc = 0; int8_t cMin = 0; bool cLost = false;
 
   // ---- packets: last 50, packets per local day for the last 14 days ----
   const size_t PKT_LEN = 50;
   const size_t DAY_LEN = 14;
   const char*  STATS_FILE = "/stats.bin";
-  const uint32_t MAGIC_NOISE_OLD = 0x4E5A4931;   // "NZI1": whole history rewritten at every save
-  const uint32_t MAGIC_NOISE = 0x4E5A4932;       // "NZI2": records appended (Storage::RecordLog)
+  const uint32_t MAGIC_NOISE_OLD = 0x4E5A4932;   // "NZI2": /noise.bin, converted once
+  const uint32_t MAGIC_FINE = 0x48355A4E;        // "NZ5H"
+  const uint32_t MAGIC_COARSE = 0x48335A4E;      // "NZ3H"
   const uint32_t MAGIC_STATS = 0x53544131;   // "STA1"
   const uint32_t STATS_SAVE_MS = 10 * 60 * 1000;   // the packet statistics are written at most every 10 min
   bool     statsDirty = false;
@@ -48,36 +68,91 @@ namespace {
 
   bool loaded = false;
   bool fsReady = false;
-  Storage::RecordLog noiseLog(NOISE_FILE, MAGIC_NOISE, sizeof(NoisePoint), NOISE_LEN);
-  const void* noiseAll(size_t i) { return &noise[(noiseHead + i) % NOISE_LEN]; }
-  const void* noiseNew(size_t i) { return &noise[(noiseHead + noiseCount - noiseUnsaved + i) % NOISE_LEN]; }
+  Storage::RecordLog fineLog(FINE_FILE, MAGIC_FINE, sizeof(Point), FINE_LEN);
+  Storage::RecordLog coarseLog(COARSE_FILE, MAGIC_COARSE, sizeof(Point), COARSE_LEN);
+  const void* fineAll(size_t i) { return &fine.at(i); }
+  const void* fineNew(size_t i) { return &fine.at(fine.count - fineUnsaved + i); }
+  const void* coarseAll(size_t i) { return &coarse.at(i); }
+  const void* coarseNew(size_t i) { return &coarse.at(coarse.count - coarseUnsaved + i); }
 
   bool clockOk(time_t t) { return t > 1600000000; }
+
+  void saveHist()
+  {
+    if (fsReady && !converting) {
+      if (histNeedRewrite || fineUnsaved > fine.count) fineLog.rewrite(fine.count, fineAll);
+      else if (fineUnsaved) fineLog.append(fineUnsaved, fineNew, fine.count, fineAll);
+      if (histNeedRewrite || coarseUnsaved > coarse.count) coarseLog.rewrite(coarse.count, coarseAll);
+      else if (coarseUnsaved) coarseLog.append(coarseUnsaved, coarseNew, coarse.count, coarseAll);
+    }
+    fineUnsaved = 0;
+    coarseUnsaved = 0;
+    histNeedRewrite = false;
+  }
+
+  // the 30 min point being averaged is complete: keep it
+  void closeCoarse()
+  {
+    if (cNc || cWc || cLost) {
+      Point c = { cLastT, (int16_t)(cNc ? lroundf(cN / cNc) : 0), (int8_t)(cWc ? lroundf((float)cW / cWc) : 0), (int8_t)(cLost ? WIFI_LOST : cMin) };
+      coarse.push(c);
+      if (coarseUnsaved < 255) coarseUnsaved++;
+      if (!converting) saveHist();   // one write every 30 min (the 5 min points not saved yet go with it)
+    }
+    cN = 0; cNc = 0; cW = 0; cWc = 0; cMin = 0; cLost = false;
+  }
+
+  void addToCoarse(const Point& f)
+  {
+    uint32_t bucket = f.t / COARSE_S;
+    if (cBucket && bucket != cBucket) closeCoarse();
+    cBucket = bucket;
+    if (f.dbm10) { cN += f.dbm10; cNc++; }
+    if (f.wAvg) { cW += f.wAvg; cWc++; }
+    if (f.wMin == WIFI_LOST) cLost = true;
+    else if (f.wMin && (cMin == 0 || f.wMin < cMin)) cMin = f.wMin;
+    cLastT = f.t;
+  }
 
   void load()
   {
     loaded = true;
+    WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) { wifiDrops++; }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
     fsReady = Storage::begin();
     if (!fsReady) return;
-    bool otherFormat = false;
-    noiseCount = noiseLog.load(noise, otherFormat);
-    noiseHead = 0;
-    if (otherFormat) {
-      // convert the "NZI1" file (count + all points) once
-      File f = LittleFS.open(NOISE_FILE, "r");
-      uint32_t m = 0; uint16_t n = 0;
-      if (f && f.read((uint8_t*)&m, 4) == 4 && m == MAGIC_NOISE_OLD && f.read((uint8_t*)&n, 2) == 2 && n <= NOISE_LEN &&
-          f.read((uint8_t*)noise, n * sizeof(NoisePoint)) == n * sizeof(NoisePoint))
-        noiseCount = n;
+    bool other = false;
+    fine.count = fineLog.load(fineBuf, other); fine.head = 0;
+    coarse.count = coarseLog.load(coarseBuf, other); coarse.head = 0;
+    if (fine.count == 0 && coarse.count == 0 && LittleFS.exists(OLD_NOISE_FILE)) {
+      // the 5 min noise points of the last 7 days: the last 24 h as they are, all of them averaged to 30 min
+      File f = LittleFS.open(OLD_NOISE_FILE, "r");
+      uint32_t m = 0;
+      if (f && f.read((uint8_t*)&m, 4) == 4 && m == MAGIC_NOISE_OLD) {
+        converting = true;
+        struct __attribute__((packed)) { uint32_t t; int16_t d; } o;
+        while (f.read((uint8_t*)&o, sizeof(o)) == sizeof(o)) {
+          Point x = { o.t, o.d, 0, 0 };
+          fine.push(x);
+          addToCoarse(x);
+        }
+        converting = false;
+        histNeedRewrite = true;
+        saveHist();
+      }
       if (f) f.close();
-      noiseLog.rewrite(noiseCount, noiseAll);
+      LittleFS.remove(OLD_NOISE_FILE);
+    } else if (fine.count) {
+      // 5 min points newer than the last 30 min point (saved before a restart) are averaged again
+      uint32_t lastBucket = coarse.count ? coarse.at(coarse.count - 1).t / COARSE_S : 0;
+      converting = true;
+      for (size_t i = 0; i < fine.count; i++)
+        if (fine.at(i).t / COARSE_S > lastBucket) addToCoarse(fine.at(i));
+      converting = false;
+      if (coarseUnsaved) saveHist();
     }
-    if (noiseCount) lastPointT = noise[noiseCount - 1].t;
-    if (noiseCount)
-      Log::console(PSTR("Noise floor history: %u points loaded (%.1f days)"), (unsigned)noiseCount,
-                   (noise[noiseCount - 1].t - noise[0].t) / 86400.0f);
-    else
-      Log::console(PSTR("Noise floor history: none saved"));
+    if (LittleFS.exists(OLD_NOISE_FILE)) LittleFS.remove(OLD_NOISE_FILE);   // written again by an older firmware
+    if (fine.count) lastPointT = fine.at(fine.count - 1).t;
+    Log::console(PSTR("Noise floor and WiFi history: %u points of 5 min, %u of 30 min"), (unsigned)fine.count, (unsigned)coarse.count);
     File f = LittleFS.open(STATS_FILE, "r");
     if (f) {
       uint32_t m = 0; uint16_t np = 0, nd = 0;
@@ -88,18 +163,6 @@ namespace {
       }
       f.close();
     }
-  }
-
-  void saveNoise()
-  {
-    if (fsReady) {
-      if (noiseNeedRewrite || noiseUnsaved > noiseCount)
-        noiseLog.rewrite(noiseCount, noiseAll);
-      else if (noiseUnsaved)
-        noiseLog.append(noiseUnsaved, noiseNew, noiseCount, noiseAll);
-    }
-    noiseUnsaved = 0;
-    noiseNeedRewrite = false;
   }
 
   void saveStats()
@@ -133,7 +196,7 @@ void Stats::flush()
 {
   if (!loaded) return;
   if (statsDirty) saveStats();
-  if (noiseUnsaved || noiseNeedRewrite) saveNoise();
+  if (fineUnsaved || coarseUnsaved || histNeedRewrite) saveHist();
 }
 
 void Stats::update()
@@ -141,15 +204,20 @@ void Stats::update()
   if (!loaded) load();
   if (statsDirty && millis() - lastStatsSave >= STATS_SAVE_MS)
     saveStats();
-  if (!status.radio_ready) return;
-  if (lastSample != 0 && millis() - lastSample < NOISE_SAMPLE_MS) return;
+  if (lastSample != 0 && millis() - lastSample < SAMPLE_MS) return;
   lastSample = millis();
 
-  Radio::getInstance().currentRssi();
-  float rssi = status.modeminfo.currentRssi;
-  if (rssi < -160 || rssi > 0) return;   // not a valid reading
-  noiseSum += rssi;
-  noiseSamples++;
+  if (WiFi.isConnected()) {
+    int r = WiFi.RSSI();
+    if (r < 0 && r > -127) { wSum += r; wCnt++; if (wMinAcc == 0 || r < wMinAcc) wMinAcc = r; }
+  } else {
+    wLost = true;
+  }
+  if (status.radio_ready) {
+    Radio::getInstance().currentRssi();
+    float rssi = status.modeminfo.currentRssi;
+    if (rssi >= -160 && rssi <= 0) { nSum += rssi; nCnt++; }   // else not a valid reading
+  }
 
   time_t now = time(NULL);
   if (!clockOk(now)) return;
@@ -158,21 +226,26 @@ void Stats::update()
     // corrects it and can be minutes behind: that used to drop the whole history. Wait for the clock to catch up;
     // only when it is more than a day behind (a wrong time was saved) are the points "in the future" dropped.
     if (lastPointT - (uint32_t)now < 86400) return;
-    while (noiseCount && noise[(noiseHead + noiseCount - 1) % NOISE_LEN].t > (uint32_t)now) noiseCount--;
-    noiseUnsaved = 0;
-    noiseNeedRewrite = true;
-    lastPointT = noiseCount ? noise[(noiseHead + noiseCount - 1) % NOISE_LEN].t : 0;
-    saveNoise();
+    while (fine.count && fine.at(fine.count - 1).t > (uint32_t)now) fine.count--;
+    while (coarse.count && coarse.at(coarse.count - 1).t > (uint32_t)now) coarse.count--;
+    fineUnsaved = 0; coarseUnsaved = 0;
+    cBucket = 0; cN = 0; cNc = 0; cW = 0; cWc = 0; cMin = 0; cLost = false;
+    histNeedRewrite = true;
+    lastPointT = fine.count ? fine.at(fine.count - 1).t : 0;
+    saveHist();
   }
-  if (lastPointT != 0 && (uint32_t)now - lastPointT < NOISE_INTERVAL_S) return;
-  if (noiseSamples < 3 && lastPointT != 0) return;       // average at least 3 samples
+  if (lastPointT != 0 && (uint32_t)now - lastPointT < FINE_S) return;
+  if (nCnt + wCnt < 3 && lastPointT != 0) return;       // at least 3 samples
 
-  NoisePoint p = { (uint32_t)now, (int16_t)lroundf(noiseSum / noiseSamples * 10) };
-  noiseSum = 0; noiseSamples = 0;
+  if (wifiDrops) { wLost = true; wifiDrops = 0; }
+  Point p = { (uint32_t)now, (int16_t)(nCnt ? lroundf(nSum / nCnt * 10) : 0), (int8_t)(wCnt ? lroundf((float)wSum / wCnt) : 0),
+              (int8_t)(wLost ? WIFI_LOST : wMinAcc) };
+  nSum = 0; nCnt = 0; wSum = 0; wCnt = 0; wMinAcc = 0; wLost = false;
   lastPointT = p.t;
-  if (noiseCount < NOISE_LEN) { noise[(noiseHead + noiseCount) % NOISE_LEN] = p; noiseCount++; }
-  else { noise[noiseHead] = p; noiseHead = (noiseHead + 1) % NOISE_LEN; }
-  if (++noiseUnsaved >= NOISE_SAVE_EVERY) saveNoise();
+  fine.push(p);
+  if (fineUnsaved < 255) fineUnsaved++;
+  addToCoarse(p);                                        // saves both files when a 30 min point is complete
+  if (fineUnsaved >= FINE_SAVE_EVERY) saveHist();
 }
 
 void Stats::recordPacket(const char* satellite, float rssi, float snr, float freqError, size_t length, bool crcError)
@@ -205,14 +278,64 @@ void Stats::recordPacket(const char* satellite, float rssi, float snr, float fre
     saveStats();
 }
 
-void Stats::writeJson(void (*send)(const String&))
+namespace {
+  // next passes of the current satellite (24 h, 60 s steps: about 1440 orbit predictions) are worked out at most
+  // every 10 min or when the satellite changes, not at every refresh of the dashboard
+  struct Pass { uint32_t aos, los, maxT; float maxEl; };
+  Pass passes[6];
+  int passCount = 0;
+  uint32_t passAt = 0;
+  char passSat[sizeof(status.modeminfo.satellite)] = "";
+
+  void updatePasses(time_t now)
+  {
+    if (passAt && millis() - passAt < 10 * 60 * 1000UL && strcmp(passSat, status.modeminfo.satellite) == 0) return;
+    passAt = millis() | 1;
+    strlcpy(passSat, status.modeminfo.satellite, sizeof(passSat));
+    passCount = 0;
+    if (status.modeminfo.tle[0] == 0 || !clockOk(now)) return;
+    ConfigManager& cm = ConfigManager::getInstance();
+    P13Observer qth("tinyGS", cm.getLatitude(), cm.getLongitude(), status.tle.tgsALT);
+    P13Satellite_tGS sat(status.modeminfo.tle);
+    struct tm g;
+    gmtime_r(&now, &g);
+    P13DateTime dt(g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min, g.tm_sec);
+    uint32_t aos = 0, maxT = 0;
+    double maxEl = 0;
+    for (int step = 0; step <= 24 * 60 && passCount < 6; step++) {
+      double el, az;
+      sat.predict(dt);
+      sat.elaz(qth, el, az);
+      uint32_t t = now + step * 60;
+      if (el > 0) {
+        if (aos == 0) { aos = t; maxEl = el; maxT = t; }
+        if (el > maxEl) { maxEl = el; maxT = t; }
+      } else if (aos != 0) {
+        passes[passCount++] = { aos, t, maxT, (float)maxEl };
+        aos = 0;
+      }
+      dt.add(60.0 / 86400.0);
+      if ((step & 63) == 0) yield();
+    }
+    if (aos != 0 && passCount < 6) passes[passCount++] = { aos, 0, maxT, (float)maxEl };   // still going at the end
+  }
+}
+
+void Stats::writeJson(void (*send)(const String&), uint32_t hours)
 {
   if (!loaded) load();
-  String c = "{\"now\":" + String((uint32_t)time(NULL)) + ",\"iv\":" + String(NOISE_INTERVAL_S) + ",\"noise\":[";
-  for (size_t i = 0; i < noiseCount; i++) {
-    const NoisePoint& p = noise[(noiseHead + i) % NOISE_LEN];
-    if (i) c += ",";
-    c += "[" + String(p.t) + "," + String(p.dbm10) + "]";
+  time_t now = time(NULL);
+  // 24 h or less: the 5 min points; more: the 30 min points
+  const Ring& r = hours <= 24 ? fine : coarse;
+  uint32_t from = clockOk(now) && hours ? (uint32_t)now - hours * 3600 : 0;
+  String c = "{\"now\":" + String((uint32_t)now) + ",\"iv\":" + String(hours <= 24 ? FINE_S : COARSE_S) + ",\"noise\":[";
+  bool first = true;
+  for (size_t i = 0; i < r.count; i++) {
+    const Point& p = r.at(i);
+    if (p.t < from) continue;
+    if (!first) c += ",";
+    first = false;
+    c += "[" + String(p.t) + "," + String(p.dbm10) + "," + String(p.wAvg) + "," + String(p.wMin) + "]";
     if (c.length() > 1000) { send(c); c = ""; }
   }
   c += "],\"pk\":[";
@@ -229,41 +352,14 @@ void Stats::writeJson(void (*send)(const String&))
   }
   c += "],\"log\":[" + String(PacketLog::count()) + "," + String(PacketLog::bytes()) + "," + String(Storage::usedBytes()) + "," + String(Storage::totalBytes()) + "," + String(PacketLog::capacity()) + "]";
   c += ",\"sat\":" + jsonStr(status.modeminfo.satellite) + ",\"passes\":[";
-  send(c); c = "";
-
-  // next passes of the current satellite over the next 24 h, 60 s steps
-  time_t now = time(NULL);
-  if (status.modeminfo.tle[0] != 0 && clockOk(now)) {
-    ConfigManager& cm = ConfigManager::getInstance();
-    P13Observer qth("tinyGS", cm.getLatitude(), cm.getLongitude(), status.tle.tgsALT);
-    P13Satellite_tGS sat(status.modeminfo.tle);
-    struct tm g;
-    gmtime_r(&now, &g);
-    P13DateTime dt(g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min, g.tm_sec);
-    uint32_t aos = 0, maxT = 0;
-    double maxEl = 0;
-    int found = 0;
-    for (int step = 0; step <= 24 * 60 && found < 6; step++) {
-      double el, az;
-      sat.predict(dt);
-      sat.elaz(qth, el, az);
-      uint32_t t = now + step * 60;
-      if (el > 0) {
-        if (aos == 0) { aos = t; maxEl = el; maxT = t; }
-        if (el > maxEl) { maxEl = el; maxT = t; }
-      } else if (aos != 0) {
-        if (found) c += ",";
-        c += "[" + String(aos) + "," + String(t) + "," + String(maxEl, 1) + "," + String(maxT) + "]";
-        found++;
-        aos = 0;
-      }
-      dt.add(60.0 / 86400.0);
-      if ((step & 63) == 0) yield();
-    }
-    if (aos != 0) {   // pass still going at the end of the window
-      if (found) c += ",";
-      c += "[" + String(aos) + ",0," + String(maxEl, 1) + "," + String(maxT) + "]";
-    }
+  updatePasses(now);
+  first = true;
+  for (int i = 0; i < passCount; i++) {
+    const Pass& p = passes[i];
+    if (p.los && p.los < (uint32_t)now) continue;   // over since it was worked out
+    if (!first) c += ",";
+    first = false;
+    c += "[" + String(p.aos) + "," + String(p.los) + "," + String(p.maxEl, 1) + "," + String(p.maxT) + "]";
   }
   c += "]}";
   send(c);

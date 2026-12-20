@@ -23,7 +23,7 @@
 #if IOTWEBCONF_DEBUG_DISABLED == 0 && !PLATFORMIO
 #error "Using Arduino IDE is not recommended, please follow this guide https://github.com/G4lile0/tinyGS/wiki/Arduino-IDE or edit /IotWebCong2/src/IotWebConf2Settings.h and add this line at the beggining of the file #define IOTWEBCONF_DEBUG_DISABLED 1"
 #endif
-#include "logos.h"
+// logos.h (TinyGS logo PNG) is no longer used: the pages show the name as text (3 KB less per page)
 #include <Wire.h>
 #include "html.h"
 
@@ -52,7 +52,7 @@ constexpr auto CB_SELECTED_STR = "selected";
 
 constexpr auto ROOT_URL = "/";
 //constexpr auto FAVICON_URL = "/favicon.png";
-constexpr auto LOGO_URL = "/logo.png";
+constexpr auto APPJS_URL = "/app.js";
 constexpr auto CONFIG_URL = "/config";
 constexpr auto DASHBOARD_URL = "/dashboard";
 constexpr auto UPDATE_URL = "/firmware";
@@ -293,7 +293,7 @@ private:
 
     String getBodyInner() override
     {
-      return "<div><img src=\"" + String(LOGO_URL) + "\"></div>" +
+      return String(FPSTR(PAGE_TITLE_HTML)) +
              iotwebconf2::HtmlFormatProvider::getBodyInner();
     }
 
@@ -309,6 +309,7 @@ private:
   ConfigManager();
   void handleRoot();
   void handleImage(const char *data, size_t size);
+  void handleAppJs();
   void handleDashboard();
   void handleRefreshConsole();
   void handleRefreshWorldmap();
