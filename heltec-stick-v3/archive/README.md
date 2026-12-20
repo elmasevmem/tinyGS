@@ -1,0 +1,23 @@
+# Older Heltec Wireless Stick V3 builds
+
+Firmware of earlier versions, kept to go back to one when a new version misbehaves.
+
+- The seven newest ones are listed on the station's **Update from GitHub** page (Install button).
+- Any of them can also be installed with **Upload new version (file)**: download `fw-<commit>.bin` and upload it.
+
+Settings are kept. Going back to a version before 66fbf69 starts the noise floor history again
+(it is kept in a different file since 66fbf69).
+
+| Commit | Date | Changes |
+|---|---|---|
+| a764571 | 2026-12-20 | MQTT keep-alive 60 s, DNS failures logged correctly. |
+| 484d4c0 | 2026-12-20 | battery history every 30 min, 10 KB more free RAM. |
+| cbfa35e | 2026-12-20 | MQTT disconnect reasons in the console. |
+| e353c75 | 2026-12-19 | estimated SNR for FSK packets. |
+| 0942476 | 2026-12-19 | AX.100 Mode 5 decoder, 1280 byte MQTT buffer. |
+| 4132477 | 2026-12-18 | (18 Dec): dark theme, before the AX.100 decoder. |
+| 86f81f2 | 2026-12-17 | (17 Dec): low WiFi transmit power option. |
+| 3eaaf40 | 2026-12-15 | Dark theme (15 Dec). |
+| a615503 | 2026-12-14 | Memory fix, update retries. |
+| 3d3a9b7 | 2026-12-14 | Channel keeping for Tianqi. |
+| 31c09c9 | 2026-12-13 | Listen button. |

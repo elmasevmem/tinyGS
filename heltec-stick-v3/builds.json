@@ -2,9 +2,65 @@
  {
   "name": "heltec-stick-v3",
   "title": "Heltec Wireless Stick V3",
+  "commit": "66fbf69",
+  "date": "2026-12-20",
+  "notes": "Smart satellite selection with turned-down assignments taken up again, fine FSK Doppler, single-bit CRC fix, packet log CSV, console log in flash (without hex dumps), coloured dashboard console, station performance with WiFi signal history, lighter dashboard (scripts kept by the browser), battery reading and history (calibrated from Station options), local frequency offset option, restart reason on the OLED and dashboard, goes on with the last satellite after a restart, update from GitHub. Compact 64x32 display pages. No 410 MHz limit (SX1262). Updates from the TinyGS server are off.",
+  "file": "firmware.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
   "commit": "a764571",
   "date": "2026-12-20",
-  "notes": "Smart satellite selection with turned-down assignments taken up again, fine FSK Doppler, single-bit CRC fix, packet log CSV, console log in flash (without hex dumps), coloured dashboard console, station performance, battery reading and history (calibrated from Station options), local frequency offset option, restart reason on the OLED and dashboard, goes on with the last satellite after a restart, update from GitHub. Compact 64x32 display pages. No 410 MHz limit (SX1262). Updates from the TinyGS server are off.",
-  "file": "firmware.bin"
+  "notes": "Older version: MQTT keep-alive 60 s, DNS failures logged correctly.",
+  "file": "archive/fw-a764571.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
+  "commit": "484d4c0",
+  "date": "2026-12-20",
+  "notes": "Older version: battery history every 30 min, 10 KB more free RAM.",
+  "file": "archive/fw-484d4c0.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
+  "commit": "cbfa35e",
+  "date": "2026-12-20",
+  "notes": "Older version: MQTT disconnect reasons in the console.",
+  "file": "archive/fw-cbfa35e.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
+  "commit": "e353c75",
+  "date": "2026-12-19",
+  "notes": "Older version: estimated SNR for FSK packets.",
+  "file": "archive/fw-e353c75.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
+  "commit": "0942476",
+  "date": "2026-12-19",
+  "notes": "Older version: AX.100 Mode 5 decoder, 1280 byte MQTT buffer.",
+  "file": "archive/fw-0942476.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
+  "commit": "4132477",
+  "date": "2026-12-18",
+  "notes": "Older version (18 Dec): dark theme, before the AX.100 decoder.",
+  "file": "archive/fw-4132477.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
+  "commit": "86f81f2",
+  "date": "2026-12-17",
+  "notes": "Older version (17 Dec): low WiFi transmit power option.",
+  "file": "archive/fw-86f81f2.bin"
  }
 ]
