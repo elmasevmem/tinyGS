@@ -97,6 +97,7 @@ public:
   void sendAdvParameters ();
   void sendWeblogin ();
   void scheduleRestart () { scheduledRestart = true; };
+  void disconnectFor(const char* reason);
 
 protected:
 #ifdef SECURE_MQTT
@@ -131,6 +132,18 @@ private:
   unsigned long lastConnectionAtempt = 0;
   uint8_t connectionAtempts = 0;
   bool scheduledRestart = false;
+  bool everConnected = false;
+  bool wasConnected = false;
+  unsigned long connectedSinceMs = 0;
+  unsigned long lastLoopMs = 0;
+  unsigned long recentLongLoopMs = 0;
+  unsigned long recentLongLoopAt = 0;
+  unsigned long dropLoopGapMs = 0;
+  unsigned long dropUpSec = 0;
+  int dropState = MQTT_DISCONNECTED;
+  const char* closeReason = nullptr;
+  bool dropWifiLost = false;
+  uint8_t dropWifiReason = 0;
 
   const unsigned long pingInterval = 1 * 60 * 1000;
   const unsigned long reconnectionInterval = 20 * 1000;

@@ -138,7 +138,7 @@ bool GithubUpdate::check(String& error)
   {
     Log::console(PSTR("Update from GitHub: list not read (%s; free memory %u, largest block %u), trying again with MQTT closed"),
                  error.c_str(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
-    MQTT_Client::getInstance().disconnect();
+    MQTT_Client::getInstance().disconnectFor("GitHub update check");
     delay(300);   // called from a web page handler: no waitServing() (it would serve pages inside this one)
     error = "";
     ok = checkInner(error);
@@ -222,7 +222,7 @@ void GithubUpdate::loop()
   // download; the main loop connects again if the update fails.
   if (MQTT_Client::getInstance().connected())
   {
-    MQTT_Client::getInstance().disconnect();
+    MQTT_Client::getInstance().disconnectFor("GitHub update download");
     waitServing(300);
   }
   ul("Update from GitHub: MQTT closed for the download; free memory %u bytes, largest block %u",

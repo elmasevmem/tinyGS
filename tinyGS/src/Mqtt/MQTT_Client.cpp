@@ -31,8 +31,21 @@
 #include "../Battery/Battery.h"
 #include "../Logger/ConsoleLog.h"
 #include "../ResetReason.h"
+#include <WiFi.h>
 #include <esp_ota_ops.h>
 
+static volatile bool wifiDroppedSinceConnect = false;
+static volatile uint8_t lastWifiDiscReason = 0;
+
+static void formatDuration(unsigned long sec, char* out, size_t outSize)
+{
+  if (sec < 60)
+    snprintf(out, outSize, "%lus", sec);
+  else if (sec < 3600)
+    snprintf(out, outSize, "%lum%02lus", sec / 60, sec % 60);
+  else
+    snprintf(out, outSize, "%luh%02lum", sec / 3600, (sec % 3600) / 60);
+}
 
 MQTT_Client::MQTT_Client()
     : PubSubClient(espClient)
@@ -53,8 +66,29 @@ espClient.setCACert(newRoot_CA);
 
 void MQTT_Client::loop()
 {
+  unsigned long loopNow = millis();
+  if (wasConnected && lastLoopMs != 0)
+  {
+    unsigned long gap = loopNow - lastLoopMs;
+    if (gap >= 3000)
+    {
+      recentLongLoopMs = gap;
+      recentLongLoopAt = loopNow;
+    }
+  }
+  lastLoopMs = loopNow;
+
   if (!connected())
   {
+    if (wasConnected)
+    {
+      wasConnected = false;
+      dropState = state();
+      dropUpSec = (loopNow - connectedSinceMs) / 1000;
+      dropLoopGapMs = (recentLongLoopAt && (loopNow - recentLongLoopAt) < 30000) ? recentLongLoopMs : 0;
+      dropWifiLost = !WiFi.isConnected() || wifiDroppedSinceConnect;
+      dropWifiReason = wifiDroppedSinceConnect ? lastWifiDiscReason : 0;
+    }
     status.mqtt_connected = false;
     if (millis() - lastConnectionAtempt > reconnectionInterval * connectionAtempts + randomTime)
     {
@@ -63,14 +97,71 @@ void MQTT_Client::loop()
       connectionAtempts++;
 
       lastPing = millis();
-      Log::console(PSTR("Attempting MQTT connection..."));
+      int rssi = WiFi.RSSI();
+      if (connectionAtempts > 1)
+      {
+        Log::console(PSTR("Attempting MQTT connection... (retry %u, prev rc=%d, WiFi %d dBm)"),
+                     (unsigned)(connectionAtempts - 1), state(), rssi);
+      }
+      else if (!everConnected)
+      {
+        Log::console(PSTR("Attempting MQTT connection... (initial, WiFi %d dBm)"), rssi);
+      }
+      else if (closeReason)
+      {
+        Log::console(PSTR("Attempting MQTT connection... (closed for %s, WiFi %d dBm)"), closeReason, rssi);
+        closeReason = nullptr;
+      }
+      else
+      {
+        char up[24];
+        formatDuration(dropUpSec, up, sizeof(up));
+        if (dropWifiLost)
+        {
+          if (dropWifiReason)
+            Log::console(PSTR("Attempting MQTT connection... (WiFi lost: %s (%u) after %s, WiFi %d dBm)"),
+                         WiFi.disconnectReasonName((wifi_err_reason_t)dropWifiReason), (unsigned)dropWifiReason, up, rssi);
+          else
+            Log::console(PSTR("Attempting MQTT connection... (WiFi disconnected after %s, WiFi %d dBm)"), up, rssi);
+        }
+        else if (dropState == MQTT_CONNECTION_TIMEOUT)
+        {
+          if (dropLoopGapMs >= 3000)
+            Log::console(PSTR("Attempting MQTT connection... (keep-alive timeout, loop paused %lus, after %s, WiFi %d dBm)"),
+                         dropLoopGapMs / 1000, up, rssi);
+          else
+            Log::console(PSTR("Attempting MQTT connection... (keep-alive timeout after %s, WiFi %d dBm)"), up, rssi);
+        }
+        else if (dropState == MQTT_CONNECTION_LOST)
+        {
+          if (dropLoopGapMs >= 3000)
+            Log::console(PSTR("Attempting MQTT connection... (connection lost, loop paused %lus, after %s, WiFi %d dBm)"),
+                         dropLoopGapMs / 1000, up, rssi);
+          else
+            Log::console(PSTR("Attempting MQTT connection... (connection lost after %s, WiFi %d dBm)"), up, rssi);
+        }
+        else
+        {
+          Log::console(PSTR("Attempting MQTT connection... (disconnected rc=%d after %s, WiFi %d dBm)"), dropState, up, rssi);
+        }
+      }
       reconnect();
+      lastLoopMs = millis();
     }
   }
   else
   {
     connectionAtempts = 0;
     status.mqtt_connected = true;
+    if (!wasConnected)
+    {
+      wasConnected = true;
+      everConnected = true;
+      connectedSinceMs = loopNow;
+      wifiDroppedSinceConnect = false;
+      recentLongLoopAt = 0;
+      closeReason = nullptr;
+    }
   }
 
   if (connectionAtempts > connectionTimeout)
@@ -134,6 +225,12 @@ void MQTT_Client::loop()
   }
 }
 
+void MQTT_Client::disconnectFor(const char* reason)
+{
+  closeReason = reason;
+  PubSubClient::disconnect();
+}
+
 void MQTT_Client::reconnect()
 {
   ConfigManager &configManager = ConfigManager::getInstance();
@@ -146,20 +243,28 @@ void MQTT_Client::reconnect()
     yield();
     Log::console(PSTR("Connected to MQTT!"));
     status.mqtt_connected = true;
+    everConnected = true;
+    wasConnected = true;
+    connectedSinceMs = millis();
+    wifiDroppedSinceConnect = false;
+    recentLongLoopAt = 0;
+    closeReason = nullptr;
     subscribeToAll();
     sendWelcome();
   }
   else
   {
     status.mqtt_connected = false;
+    int rc = state();
+    int rssi = WiFi.RSSI();
 
-    switch (state())
+    switch (rc)
     {
       case MQTT_CONNECTION_TIMEOUT:
-        if (connectionAtempts > 4)
-          Log::console(PSTR("MQTT conection timeout, check your wifi signal strength retrying..."), state());
+        Log::console(PSTR("MQTT connect failed: server timeout (rc=%d, WiFi %d dBm)"), rc, rssi);
         break;
       case MQTT_CONNECT_FAILED:
+      {
         if (connectionAtempts > 3)
         {
 #ifdef SECURE_MQTT
@@ -170,17 +275,50 @@ void MQTT_Client::reconnect()
 //          usingNewCert = !usingNewCert;
 #endif
         }
+#ifdef SECURE_MQTT
+        if (!WiFi.isConnected())
+        {
+          Log::console(PSTR("MQTT connect failed: WiFi not connected (rc=%d)"), rc);
+        }
+        else
+        {
+          char errBuf[64] = "";
+          int tlsErr = espClient.lastError(errBuf, sizeof(errBuf));
+          unsigned freeKb = (unsigned)(ESP.getFreeHeap() / 1024);
+          unsigned maxBlkKb = (unsigned)(ESP.getMaxAllocHeap() / 1024);
+          if (tlsErr >= 0)
+            Log::console(PSTR("MQTT connect failed: DNS lookup failed (rc=%d, WiFi %d dBm)"), rc, rssi);
+          else if (tlsErr == -1)
+            Log::console(PSTR("MQTT connect failed: TCP/TLS connect timeout or refused (rc=%d, WiFi %d dBm, heap %u/%u KB)"),
+                         rc, rssi, freeKb, maxBlkKb);
+          else
+            Log::console(PSTR("MQTT connect failed: TLS err -0x%X (%s) (WiFi %d dBm, heap %u/%u KB)"),
+                         (unsigned)(-tlsErr), errBuf, rssi, freeKb, maxBlkKb);
+        }
+#else
+        Log::console(PSTR("MQTT connect failed: TCP connect failed (rc=%d, WiFi %d dBm)"), rc, rssi);
+#endif
+        break;
+      }
+      case MQTT_CONNECT_BAD_PROTOCOL:
+        Log::console(PSTR("MQTT connect failed: bad protocol (rc=%d)"), rc);
+        break;
+      case MQTT_CONNECT_BAD_CLIENT_ID:
+        Log::console(PSTR("MQTT connect failed: bad client ID (rc=%d)"), rc);
+        break;
+      case MQTT_CONNECT_UNAVAILABLE:
+        Log::console(PSTR("MQTT connect failed: server unavailable (rc=%d)"), rc);
         break;
       case MQTT_CONNECT_BAD_CREDENTIALS:
       case MQTT_CONNECT_UNAUTHORIZED:
       {
         char ipBuffer[16];
         WiFi.localIP().toString().toCharArray(ipBuffer, sizeof(ipBuffer));
-        Log::console(PSTR("MQTT authentication failure. You can check the MQTT credentials connecting to the config panel on the ip: %s."), ipBuffer);
+        Log::console(PSTR("MQTT authentication failure (rc=%d). You can check the MQTT credentials connecting to the config panel on the ip: %s."), rc, ipBuffer);
         break;
       }
       default:
-        Log::console(PSTR("failed, rc=%i"), state());
+        Log::console(PSTR("MQTT connect failed (rc=%d, WiFi %d dBm)"), rc, rssi);
     }
   }
 }
@@ -1801,6 +1939,15 @@ void manageMQTTDataCallback(char *topic, uint8_t *payload, unsigned int length)
 
 void MQTT_Client::begin()
 {
+  static bool wifiEventRegistered = false;
+  if (!wifiEventRegistered)
+  {
+    wifiEventRegistered = true;
+    WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+      lastWifiDiscReason = info.wifi_sta_disconnected.reason;
+      wifiDroppedSinceConnect = true;
+    }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  }
   ConfigManager &configManager = ConfigManager::getInstance();
   setServer(configManager.getMqttServer(), configManager.getMqttPort());
   setCallback(manageMQTTDataCallback);
