@@ -800,15 +800,32 @@ static uint32_t lastBegineHash = 0;   // FNV-1a hash of the last applied "begine
 // Radio::minutesInView (open sky minutes weighted by elevation and sky direction). A clearly better pass (1.5
 // times the score) always wins; one at least 1.2 times better only when the current one is nearly over (2 open sky
 // minutes or less). A current satellite that scores 0 (set, or only behind obstacles) gives way to any pass.
-static bool betterPass(int curLeft, float curScore, int newLeft, float newScore)
+//
+// The new pass is judged by what switching NOW gains (newGain, see switchGain()): the part of it that would be
+// missed by staying until the current pass ends. A satellite that is just rising is still up then, so leaving a
+// satellite high in the sky for it threw away the best minutes of the current pass for a few low ones
+// (seen: UEL-Y-SYS at 30 deg left for a Tianqi at 3 deg). It is taken up when the current pass ends instead.
+static bool betterPass(int curLeft, float curScore, int newLeft, float newScore, float newGain)
 {
   if (curScore <= 0.05f)
     return true;
   if (newScore <= 0)
     return false;
-  if (newScore >= 1.5f * curScore)
+  if (newGain >= 1.5f * curScore)
     return true;
-  return curLeft <= 2 && newScore >= 1.2f * curScore;   // near the end: at least 20% better, no hopping between satellites flying together
+  return curLeft <= 2 && newGain >= 1.2f * curScore;   // near the end: at least 20% better, no hopping between satellites flying together
+}
+
+// Score of the new pass that switching now gains over taking it when the current pass ends (curEnd minutes from
+// now): the whole score minus what is still left of it from then on. weight: the new satellite's score factor.
+static float switchGain(const uint8_t* newTle, float newScore, int curEnd, float weight)
+{
+  if (curEnd <= 0)
+    return newScore;
+  float later = 0;
+  Radio::minutesInView(newTle, 15, &later, nullptr, nullptr, curEnd);
+  float g = newScore - later * weight;
+  return g < 0 ? 0 : g;
 }
 
 // Assignments the horizon mask turned down. The server does not always offer a satellite again, so when
@@ -915,6 +932,9 @@ void MQTT_Client::selectionJson(String& out)
   int curLeft = 0;
   float curScore = 0;
   bool curKnown = status.modeminfo.tle[0] != 0;
+  int curEnd = 0;   // when the current pass ends (minutes), for the switch gain of each turned-down pass
+  if (curKnown)
+    Radio::minutesInView(status.modeminfo.tle, 15, nullptr, nullptr, nullptr, 0, &curEnd);
   if (status.modeminfo.satellite[0] && strcmp(status.modeminfo.satellite, "Waiting") != 0) {
     selectionEntry(out, status.modeminfo.satellite, status.modeminfo.modem_mode, status.modeminfo.frequency,
                    status.modeminfo.tle, -1, &curLeft, &curScore);
@@ -941,7 +961,7 @@ void MQTT_Client::selectionJson(String& out)
     int left = 0;
     float score = 0;
     selectionEntry(items[i], r.sat, doc["mode"] | "", doc["freq"] | 0.0f, tle, (millis() - r.at) / 1000, &left, &score);
-    take[i] = !manualHold && left > 0 && (!curKnown || betterPass(curLeft, curScore, left, score));
+    take[i] = !manualHold && left > 0 && (!curKnown || betterPass(curLeft, curScore, left, score, switchGain(tle, score, curEnd, Options::satWeight(r.sat))));
     if (left > 0 && score > bestScore) { bestScore = score; bestI = i; }
   }
   for (int i = 0; i < 8; i++) {
@@ -1122,11 +1142,12 @@ void MQTT_Client::retakeRejected()
   if (!any)
     return;
   float curScore = 0;
-  int curLeft = status.modeminfo.tle[0] != 0 ? Radio::minutesInView(status.modeminfo.tle, 15, &curScore) : 0;
+  int curEnd = 0;
+  int curLeft = status.modeminfo.tle[0] != 0 ? Radio::minutesInView(status.modeminfo.tle, 15, &curScore, nullptr, nullptr, 0, &curEnd) : 0;
   curScore *= Options::satWeight(status.modeminfo.satellite);
   RejectedAssignment* best = nullptr;
   int bestLeft = 0;
-  float bestScore = 0;
+  float bestScore = 0, bestGain = 0;
   for (auto& r : rejected)
   {
     uint8_t tle[64] = {0};
@@ -1135,9 +1156,9 @@ void MQTT_Client::retakeRejected()
     float score = 0;
     int left = Radio::minutesInView(tle, 15, &score);
     score *= Options::satWeight(r.sat);
-    if (left > 0 && score > bestScore) { best = &r; bestLeft = left; bestScore = score; }
+    if (left > 0 && score > bestScore) { best = &r; bestLeft = left; bestScore = score; bestGain = switchGain(tle, score, curEnd, Options::satWeight(r.sat)); }
   }
-  if (!best || (status.modeminfo.tle[0] != 0 && !betterPass(curLeft, curScore, bestLeft, bestScore)))
+  if (!best || (status.modeminfo.tle[0] != 0 && !betterPass(curLeft, curScore, bestLeft, bestScore, bestGain)))
     return;
   Log::console(PSTR("Taking up %s again (turned down %lu min ago, %d min / score %.1f in the open sky this pass)"),
                best->sat, (unsigned long)((millis() - best->at) / 60000), bestLeft, bestScore);
@@ -1397,7 +1418,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
         status.modeminfo.tle[0] != 0)
     {
       float curScore = 0, newScore = 0;
-      int curLeft = Radio::minutesInView(status.modeminfo.tle, 15, &curScore);
+      int curEnd = 0;
+      int curLeft = Radio::minutesInView(status.modeminfo.tle, 15, &curScore, nullptr, nullptr, 0, &curEnd);
       curScore *= Options::satWeight(status.modeminfo.satellite);
       uint8_t newTle[64] = {0};
       double naz = 0, nel = -90;
@@ -1412,15 +1434,16 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       char newLabel[40];
       snprintf(newLabel, sizeof(newLabel), "%s%s", otherSameName ? "another " : "", newSat);
       // without orbit data the new pass cannot be judged: take it only when the current one is over
-      bool take = newKnown ? betterPass(curLeft, curScore, newLeft, newScore) : curScore <= 0.05f;
+      float newGain = newKnown ? switchGain(newTle, newScore, curEnd, Options::satWeight(newSat)) : 0;
+      bool take = newKnown ? betterPass(curLeft, curScore, newLeft, newScore, newGain) : curScore <= 0.05f;
       if (take)
       {
         if (curScore <= 0.05f)
           Log::consoleAsync(PSTR("Leaving %s (az %.0f, el %.0f: nothing left of this pass) for %s"),
                             status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, newLabel);
         else
-          Log::consoleAsync(PSTR("Switching from %s (az %.0f, el %.0f, %d min / score %.1f left this pass) to %s (az %.0f, el %.0f, %d min / score %.1f)"),
-                            status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, naz, nel, newLeft, newScore);
+          Log::consoleAsync(PSTR("Switching from %s (az %.0f, el %.0f, %d min / score %.1f left this pass) to %s (az %.0f, el %.0f, %d min / score %.1f, %.1f of it lost by waiting)"),
+                            status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, naz, nel, newLeft, newScore, newGain);
       }
       else
       {
@@ -1443,8 +1466,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
             snprintf(more, sizeof(more), "; %u more turned down before", (unsigned)notLogged);
           notLogged = 0;
           if (newKnown)
-            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f left this pass); not switching to %s (az %.0f, el %.0f, %d min / score %.1f)%s"),
-                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, naz, nel, newLeft, newScore, more);
+            Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f left this pass); not switching to %s (az %.0f, el %.0f, %d min / score %.1f, %.1f of it lost by waiting)%s"),
+                              status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, naz, nel, newLeft, newScore, newGain, more);
           else
             Log::consoleAsync(PSTR("Keeping %s (az %.0f, el %.0f, %d min / score %.1f left this pass); not switching to %s (no orbit data)%s"),
                               status.modeminfo.satellite, status.tle.dSatAZ, status.tle.dSatEL, curLeft, curScore, newLabel, more);

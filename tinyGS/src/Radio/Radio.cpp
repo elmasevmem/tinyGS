@@ -191,10 +191,12 @@ bool Radio::positionNow(const uint8_t* tle, double& az, double& el)
   return true;
 }
 
-int Radio::minutesInView(const uint8_t* tle, int maxMinutes, float* score, int16_t (*path)[2], int* pathLen)
+int Radio::minutesInView(const uint8_t* tle, int maxMinutes, float* score, int16_t (*path)[2], int* pathLen,
+                         int startMinute, int* endMinute)
 {
   if (score) *score = 0;
   if (pathLen) *pathLen = 0;
+  if (endMinute) *endMinute = 0;
   time_t now = time(NULL);
   if (now < 1600000000 || tle[0] == 0)
     return 0;
@@ -216,6 +218,8 @@ int Radio::minutesInView(const uint8_t* tle, int maxMinutes, float* score, int16
     if (el > 0) up = true;
     else if (up || k >= 3) break;
     float w = Options::skyWeight(az, el);
+    if (endMinute && el > 0 && w > 0) *endMinute = k + 1;
+    if (k < startMinute) { dt.add(60.0 / 86400.0); continue; }
     if (w >= 0.5f) minutes++;
     if (score) *score += (1.0f + (float)(el < 60 ? el : 60) / 30.0f) * w;
     if (path && pathLen && el > 0) { path[*pathLen][0] = (int16_t)lround(az); path[*pathLen][1] = (int16_t)lround(el); (*pathLen)++; }
