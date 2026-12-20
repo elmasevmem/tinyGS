@@ -21,7 +21,7 @@ namespace PacketLog {
   uint32_t count();
   uint32_t bytes();
   uint32_t capacity();   // the most it keeps, from the size of the data partition
-  void writeCsv(void (*send)(const String&));
+  void writeCsv(void (*send)(const String&), uint32_t since = 0);   // since: epoch, only packets from then on
   void clear();
 }
 

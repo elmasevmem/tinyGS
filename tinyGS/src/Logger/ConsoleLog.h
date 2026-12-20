@@ -12,7 +12,8 @@ namespace ConsoleLog {
   void add(const char* line);                  // any task; copies the line with the date and time
   void loop();                                 // main loop: writes the collected lines to flash
   void flush();                                // writes now (before a restart)
-  void writeText(void (*send)(const String&)); // older file first
+  // older file first; since ("YYYY-MM-DD HH:MM:SS", local time): from the first line stamped at or after it
+  void writeText(void (*send)(const String&), const char* since = nullptr);
   void clear();
   uint32_t bytes();
   uint32_t capacity();

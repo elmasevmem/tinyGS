@@ -2,6 +2,7 @@
 #include "ConsoleLog.h"
 #include <LittleFS.h>
 #include <string.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "../Storage/Storage.h"
@@ -223,14 +224,48 @@ void ConsoleLog::loop()
     flush();
 }
 
-void ConsoleLog::writeText(void (*send)(const String&))
+// Position of the first line in f stamped "YYYY-MM-DD HH:MM:SS" at or after since (same format, local time),
+// -1 if there is none. Lines without a date ("(+12s) ...", before the clock was set) are passed over.
+static long firstLineFrom(File& f, const char* since, char* buf, size_t size)
+{
+  const size_t STAMP = 19;
+  size_t pos = 0;
+  for (;;) {
+    if (!f.seek(pos)) return -1;
+    size_t r = f.read((uint8_t*)buf, size);
+    if (r == 0) return -1;
+    size_t k = 0;
+    while (k < r) {
+      if (k + STAMP > r && r == size) break;   // stamp cut off at the end of the buffer: read again from here
+      if (k + STAMP <= r && buf[k + 4] == '-' && buf[k + 10] == ' ' && isdigit((uint8_t)buf[k]) &&
+          strncmp(buf + k, since, STAMP) >= 0)
+        return pos + k;
+      char* nl = (char*)memchr(buf + k, '\n', r - k);
+      if (!nl) {
+        if (r < size) return -1;   // end of the file
+        break;
+      }
+      k = nl - buf + 1;
+    }
+    pos += k ? k : r;   // a line longer than the buffer: go on from its middle
+  }
+}
+
+void ConsoleLog::writeText(void (*send)(const String&), const char* since)
 {
   flush();
   if (!fsReady) { send(F("The flash file system is not available.\n")); return; }
   char buf[1024];   // on the loop task's stack (16 KB), not kept in RAM
+  bool started = since == nullptr;
   for (int k = 0; k < 2; k++) {
     File f = LittleFS.open(FILES[k == 0 ? (cur ^ 1) : cur], "r");
     if (!f) continue;
+    if (!started) {
+      long from = firstLineFrom(f, since, buf, sizeof(buf) - 1);
+      if (from < 0) { f.close(); continue; }
+      f.seek(from);
+      started = true;
+    }
     size_t r;
     while ((r = f.read((uint8_t*)buf, sizeof(buf) - 1)) > 0) {
       buf[r] = '\0';

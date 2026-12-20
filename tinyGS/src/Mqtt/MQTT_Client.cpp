@@ -113,6 +113,19 @@ void MQTT_Client::loop()
       dropLoopGapMs = (recentLongLoopAt && (loopNow - recentLongLoopAt) < 30000) ? recentLongLoopMs : 0;
       dropWifiLost = !WiFi.isConnected() || wifiDroppedSinceConnect;
       dropWifiReason = wifiDroppedSinceConnect ? lastWifiDiscReason : 0;
+      if (!closeReason)
+      {
+        drops++;
+        time_t t = time(NULL);
+        lastDropAt = t > 1600000000 ? (uint32_t)t : 0;
+        if (dropWifiLost)
+          snprintf(lastDropReason, sizeof(lastDropReason), "WiFi lost");
+        else if (dropState == MQTT_CONNECTION_TIMEOUT || dropState == MQTT_CONNECTION_LOST)
+          snprintf(lastDropReason, sizeof(lastDropReason), dropLoopGapMs >= 3000 ? "%s (loop paused %lu s)" : "%s",
+                   dropState == MQTT_CONNECTION_TIMEOUT ? "keep-alive timeout" : "connection lost", dropLoopGapMs / 1000);
+        else
+          snprintf(lastDropReason, sizeof(lastDropReason), "rc=%d", dropState);
+      }
     }
     status.mqtt_connected = false;
     if (millis() - lastConnectionAtempt > reconnectionInterval * connectionAtempts + randomTime)
@@ -1020,6 +1033,7 @@ void MQTT_Client::restoreAssignment()
     return;
   float score = 0;
   int left = Radio::minutesInView(tle, 15, &score);
+  score *= Options::satWeight(sat);   // as in the Keeping / Switching lines
   double az = 0, el = -90;
   Radio::positionNow(tle, az, el);
   if (el < 0 && left <= 0)

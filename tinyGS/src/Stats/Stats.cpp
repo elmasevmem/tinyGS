@@ -8,6 +8,7 @@
 #include "../ConfigManager/ConfigManager.h"
 #include "PacketLog.h"
 #include "../Logger/Logger.h"
+#include "../Logger/ConsoleLog.h"
 
 extern Status status;
 
@@ -66,6 +67,18 @@ namespace {
   Day    days[DAY_LEN];
   size_t dayCount = 0;   // chronological, oldest first
 
+  // ---- per satellite summary of the local day: packets with a good CRC, CRC errors, SNR of the good ones, highest
+  // elevation. All Tianqi satellites share one row (good packets are named Tianqi-29 etc., CRC errors just Tianqi).
+  // Today is saved with the packet statistics; at the end of the day it is written to the console log and kept as
+  // yesterday. Both are small LittleFS files, so a restart during the day does not lose the counts. ----
+  const size_t   SUM_LEN    = 16;               // more satellites in one day: the rest go to "others"
+  const char*    SUM_TODAY  = "/sumt.bin";
+  const char*    SUM_YDAY   = "/sumy.bin";
+  const uint32_t MAGIC_SUM  = 0x314D5553;       // "SUM1"
+  struct __attribute__((packed)) SatDay { char sat[16]; uint16_t ok; uint16_t bad; int32_t snrSum10; int16_t best10; int8_t maxEl; };
+  struct DaySum { uint32_t ymd; uint8_t n; SatDay s[SUM_LEN]; };
+  DaySum sumToday = {};
+
   bool loaded = false;
   bool fsReady = false;
   Storage::RecordLog fineLog(FINE_FILE, MAGIC_FINE, sizeof(Point), FINE_LEN);
@@ -112,6 +125,118 @@ namespace {
     if (f.wMin == WIFI_LOST) cLost = true;
     else if (f.wMin && (cMin == 0 || f.wMin < cMin)) cMin = f.wMin;
     cLastT = f.t;
+  }
+
+  bool readSum(const char* name, DaySum& d)
+  {
+    d = {};
+    File f = LittleFS.open(name, "r");
+    if (!f) return false;
+    uint32_t m = 0;
+    bool ok = f.read((uint8_t*)&m, 4) == 4 && m == MAGIC_SUM && f.read((uint8_t*)&d.ymd, 4) == 4 &&
+              f.read(&d.n, 1) == 1 && d.n <= SUM_LEN && f.read((uint8_t*)d.s, d.n * sizeof(SatDay)) == d.n * sizeof(SatDay);
+    f.close();
+    if (!ok) d = {};
+    return ok;
+  }
+
+  void writeSum(const char* name, const DaySum& d)
+  {
+    if (!fsReady) return;
+    File f = LittleFS.open(name, "w");
+    if (!f) return;
+    uint32_t m = MAGIC_SUM;
+    f.write((const uint8_t*)&m, 4);
+    f.write((const uint8_t*)&d.ymd, 4);
+    f.write(&d.n, 1);
+    f.write((const uint8_t*)d.s, d.n * sizeof(SatDay));
+    f.close();
+  }
+
+  uint32_t localYmd(time_t t)
+  {
+    struct tm lt;
+    localtime_r(&t, &lt);
+    return (lt.tm_year + 1900) * 10000 + (lt.tm_mon + 1) * 100 + lt.tm_mday;
+  }
+
+  // the day is over: summary to the console log, kept as yesterday
+  void closeDay(uint32_t newYmd)
+  {
+    DaySum& d = sumToday;
+    if (d.n) {
+      uint8_t idx[SUM_LEN];
+      uint32_t ok = 0, bad = 0;
+      for (uint8_t i = 0; i < d.n; i++) { idx[i] = i; ok += d.s[i].ok; bad += d.s[i].bad; }
+      for (uint8_t i = 1; i < d.n; i++)   // most good packets first
+        for (uint8_t j = i; j > 0 && d.s[idx[j]].ok + d.s[idx[j]].bad > d.s[idx[j - 1]].ok + d.s[idx[j - 1]].bad; j--)
+          { uint8_t t = idx[j]; idx[j] = idx[j - 1]; idx[j - 1] = t; }
+      Log::console(PSTR("Day summary %04lu-%02lu-%02lu: %u satellites, %lu packets with a good CRC, %lu CRC errors"),
+                   (unsigned long)(d.ymd / 10000), (unsigned long)(d.ymd / 100 % 100), (unsigned long)(d.ymd % 100),
+                   (unsigned)d.n, (unsigned long)ok, (unsigned long)bad);
+      char line[200];
+      size_t len = 0;
+      for (uint8_t k = 0; k < d.n; k++) {
+        const SatDay& e = d.s[idx[k]];
+        char item[96];
+        int n;
+        if (e.ok)
+          n = snprintf(item, sizeof(item), "%.16s %u ok/%u CRC, SNR %.1f (best %.1f), el %d", e.sat, e.ok, e.bad,
+                       e.snrSum10 / 10.0f / e.ok, e.best10 / 10.0f, e.maxEl);
+        else
+          n = snprintf(item, sizeof(item), "%.16s 0 ok/%u CRC, el %d", e.sat, e.bad, e.maxEl);
+        if (len && len + 3 + n >= sizeof(line) - 1) { Log::console(PSTR("  %s"), line); len = 0; }
+        len += snprintf(line + len, sizeof(line) - len, "%s%s", len ? " | " : "", item);
+      }
+      if (len) Log::console(PSTR("  %s"), line);
+      writeSum(SUM_YDAY, d);
+    }
+    d = {};
+    d.ymd = newYmd;
+    writeSum(SUM_TODAY, d);
+  }
+
+  // day change only with a clock set from the internet: after a brownout the ESP32 runs on its own clock, which
+  // can be minutes off and would end the day early or late
+  void checkDay(time_t now)
+  {
+    if (!ConsoleLog::clockSet()) return;
+    uint32_t ymd = localYmd(now);
+    if (sumToday.ymd == 0) sumToday.ymd = ymd;
+    else if (sumToday.ymd != ymd) closeDay(ymd);
+  }
+
+  void addToSum(const char* satellite, float snr, bool crcError)
+  {
+    char name[16];
+    if (strncmp(satellite, "Tianqi", 6) == 0) strcpy(name, "Tianqi");
+    else strlcpy(name, satellite, sizeof(name));
+    DaySum& d = sumToday;
+    int i = 0;
+    while (i < d.n && strncmp(d.s[i].sat, name, sizeof(d.s[i].sat)) != 0) i++;
+    if (i == d.n) {
+      if (d.n == SUM_LEN) {   // full: the last row collects the rest
+        i = SUM_LEN - 1;
+        if (strcmp(d.s[i].sat, "others")) { strcpy(d.s[i].sat, "others"); }
+      } else {
+        d.s[i] = {};
+        strncpy(d.s[i].sat, name, sizeof(d.s[i].sat));
+        d.s[i].best10 = -32768;
+        d.s[i].maxEl = -90;
+        d.n++;
+      }
+    }
+    SatDay& e = d.s[i];
+    int16_t s10 = (int16_t)lroundf(snr * 10);
+    if (crcError) { if (e.bad < 0xFFFF) e.bad++; }
+    else {
+      if (e.ok < 0xFFFF) { e.ok++; e.snrSum10 += s10; }
+      if (s10 > e.best10) e.best10 = s10;
+    }
+    if (status.modeminfo.tle[0] != 0) {
+      int el = lroundf(status.tle.dSatEL);
+      if (el > e.maxEl) e.maxEl = el;
+    }
   }
 
   void load()
@@ -163,6 +288,7 @@ namespace {
       }
       f.close();
     }
+    readSum(SUM_TODAY, sumToday);
   }
 
   void saveStats()
@@ -178,7 +304,7 @@ namespace {
       f.write((const uint8_t*)&pkts[(pktHead + i) % PKT_LEN], sizeof(Packet));
     f.write((const uint8_t*)&nd, 2);
     f.write((const uint8_t*)days, nd * sizeof(Day));
-    f.close();
+    f.close();    writeSum(SUM_TODAY, sumToday);
   }
 
   String jsonStr(const char* s)
@@ -221,6 +347,7 @@ void Stats::update()
 
   time_t now = time(NULL);
   if (!clockOk(now)) return;
+  checkDay(now);
   if (lastPointT != 0 && (uint32_t)now < lastPointT) {
     // The clock is behind the last point. After a software restart (an update) it runs from the RTC until NTP
     // corrects it and can be minutes behind: that used to drop the whole history. Wait for the clock to catch up;
@@ -273,6 +400,8 @@ void Stats::recordPacket(const char* satellite, float rssi, float snr, float fre
     days[dayCount++] = { ymd, 0, 0 };
   }
   if (crcError) days[dayCount - 1].bad++; else days[dayCount - 1].ok++;
+  checkDay(now);
+  addToSum(satellite, snr, crcError);
   statsDirty = true;
   if (millis() - lastStatsSave >= STATS_SAVE_MS)
     saveStats();
@@ -349,6 +478,24 @@ void Stats::writeJson(void (*send)(const String&), uint32_t hours)
   for (size_t i = 0; i < dayCount; i++) {
     if (i) c += ",";
     c += "[" + String(days[i].ymd) + "," + String(days[i].ok) + "," + String(days[i].bad) + "]";
+  }
+  c += "],\"sum\":[";
+  {
+    DaySum y;
+    readSum(SUM_YDAY, y);
+    for (int k = 0; k < 2; k++) {
+      const DaySum& d = k == 0 ? sumToday : y;
+      c += String(k ? "," : "") + "[" + String(d.ymd) + ",[";
+      for (uint8_t i = 0; i < d.n; i++) {
+        const SatDay& e = d.s[i];
+        char nm[17];
+        memcpy(nm, e.sat, 16); nm[16] = 0;
+        c += String(i ? "," : "") + "[" + jsonStr(nm) + "," + String(e.ok) + "," + String(e.bad) + "," +
+             String(e.ok ? lroundf((float)e.snrSum10 / e.ok) : 0) + "," + String(e.ok ? e.best10 : 0) + "," + String(e.maxEl) + "]";
+        if (c.length() > 1000) { send(c); c = ""; }
+      }
+      c += "]]";
+    }
   }
   c += "],\"log\":[" + String(PacketLog::count()) + "," + String(PacketLog::bytes()) + "," + String(Storage::usedBytes()) + "," + String(Storage::totalBytes()) + "," + String(PacketLog::capacity()) + "]";
   c += ",\"sat\":" + jsonStr(status.modeminfo.satellite) + ",\"passes\":[";

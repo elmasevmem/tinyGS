@@ -98,6 +98,10 @@ public:
   void sendWeblogin ();
   void scheduleRestart () { scheduledRestart = true; };
   void disconnectFor(const char* reason);
+  // dashboard: connection drops since the start (closing it for a download is not counted)
+  uint16_t dropCount() const { return drops; }
+  uint32_t lastDropTime() const { return lastDropAt; }   // epoch, 0 = clock not set then
+  const char* lastDropWhy() const { return lastDropReason; }
 
 protected:
 #ifdef SECURE_MQTT
@@ -146,6 +150,9 @@ private:
   const char* closeReason = nullptr;
   bool dropWifiLost = false;
   uint8_t dropWifiReason = 0;
+  uint16_t drops = 0;
+  uint32_t lastDropAt = 0;
+  char lastDropReason[40] = "";
 
   const unsigned long pingInterval = 1 * 60 * 1000;
   const unsigned long reconnectionInterval = 20 * 1000;

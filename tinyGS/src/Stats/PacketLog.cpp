@@ -119,7 +119,7 @@ namespace {
     }
   }
 
-  void csvFile(const char* name, String& c, void (*send)(const String&))
+  void csvFile(const char* name, String& c, void (*send)(const String&), uint32_t since)
   {
     File f = LittleFS.open(name, "r");
     if (!f) return;
@@ -127,6 +127,10 @@ namespace {
     Position pos;
     Tuning tu;
     while (readHeader(f, h, pos, tu)) {
+      if (h.t < since) {   // older than asked for: skip the bytes
+        if (!f.seek(f.position() + h.len - headerSize(h))) break;
+        continue;
+      }
       time_t t = h.t;
       struct tm g;
       gmtime_r(&t, &g);
@@ -238,15 +242,15 @@ uint32_t PacketLog::count() { if (!loaded) load(); return nPackets; }
 uint32_t PacketLog::bytes() { if (!loaded) load(); return nBytes; }
 uint32_t PacketLog::capacity() { if (!loaded) load(); return fsReady ? 2 * fileMax() : 0; }
 
-void PacketLog::writeCsv(void (*send)(const String&))
+void PacketLog::writeCsv(void (*send)(const String&), uint32_t since)
 {
   if (!loaded) load();
   String c = F("time_utc,satellite,mode,frequency_mhz,doppler_hz,rssi_dbm,snr_db,frequency_error_hz,crc_error,filtered,sent_to_tinygs,raw_bytes,data_bytes,raw_hex,data_hex,elevation_deg,azimuth_deg,distance_km,doppler_now_hz,doppler_rate_hz_s,freq_offset_hz,crc_fixed_1bit\r\n");
   if (fsReady) {
     exporting = true;
     notLoggedWhileExporting = 0;
-    csvFile(FILES[cur ^ 1], c, send);   // older file first
-    csvFile(FILES[cur], c, send);
+    csvFile(FILES[cur ^ 1], c, send, since);   // older file first
+    csvFile(FILES[cur], c, send, since);
     exporting = false;
     if (notLoggedWhileExporting)
       Log::console(PSTR("Packet log: %u packets received during the CSV download were sent to TinyGS but not added to the log"),

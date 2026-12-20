@@ -67,6 +67,36 @@ static String bootString()
   snprintf(buf, sizeof(buf), "%02d.%02d %02d:%02d (up %s)", t->tm_mday, t->tm_mon + 1, t->tm_hour, t->tm_min, upBuf);
   return String(buf);
 }
+
+// "137 KB (largest block 55 KB; lowest 90 KB)": free heap now, the largest block that can be allocated (TLS and
+// the GitHub download need a large one) and the lowest free heap since the start. No commas: refresh data.
+static String heapString()
+{
+  uint32_t fr = ESP.getFreeHeap(), big = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT), lo = ESP.getMinFreeHeap();
+  char buf[72];
+  snprintf(buf, sizeof(buf), "%s%u KB (largest block %u KB; lowest %u KB)%s", big < 30 * 1024 ? "<span class='R'>" : "",
+           (unsigned)(fr / 1024), (unsigned)(big / 1024), (unsigned)(lo / 1024), big < 30 * 1024 ? "</span>" : "");
+  return String(buf);
+}
+
+// "2 (last 21.12 00:19: connection lost (loop paused 100 s))": MQTT drops since the start. No commas: refresh data.
+static String mqttDropString()
+{
+  MQTT_Client& m = MQTT_Client::getInstance();
+  if (!m.dropCount())
+    return "0";
+  char when[24] = "";
+  time_t t = m.lastDropTime();
+  if (t)
+  {
+    struct tm lt;
+    localtime_r(&t, &lt);
+    strftime(when, sizeof(when), "%d.%m %H:%M: ", &lt);
+  }
+  char buf[96];
+  snprintf(buf, sizeof(buf), "%u (last %s%s)", (unsigned)m.dropCount(), when, m.lastDropWhy());
+  return String(buf);
+}
 #if ARDUINOJSON_USE_LONG_LONG == 0 && !PLATFORMIO
 #error "Using Arduino IDE is not recommended, please follow this guide https://github.com/G4lile0/tinyGS/wiki/Arduino-IDE or edit /ArduinoJson/src/ArduinoJson/Configuration.hpp and amend to #define ARDUINOJSON_USE_LONG_LONG 1 around line 68"
 #endif
@@ -412,6 +442,8 @@ void ConfigManager::handleDashboard()
     s += "<tr><td>Battery </td><td id=\"pwbat\">" + batteryString() + "</td></tr>";
   s += "<tr><td>SoC temp. </td><td id=\"pwtemp\">" + String(Battery::socTemp(), 1) + " &deg;C</td></tr>";
   s += "<tr><td>Boot time </td><td id=\"pwboot\">" + bootString() + "</td></tr>";
+  s += "<tr><td>Free memory </td><td id=\"pwheap\">" + heapString() + "</td></tr>";
+  s += "<tr><td>MQTT drops </td><td id=\"pwmqtt\">" + mqttDropString() + "</td></tr>";
   s += "<tr><td>Last restart </td><td>" + String(resetWasCrash() ? "<span class='R'>" : "") + resetReasonText() + (resetWasCrash() ? "</span>" : "") + (restartCause()[0] ? ": " + htmlEscape(restartCause()) : String("")) + "</td></tr>";
   {
     uint32_t last;
@@ -434,7 +466,7 @@ void ConfigManager::handleDashboard()
   sendPgm("", SEL_BLOCK, "");
   sendPgm("", PERF_BLOCK, "");
   sendPgm("", IOTWEBCONF_CONSOLE_BODY_INNER, "");
-  s += "<div style='font-size:0.85em;color:#555;margin:4px 0 0 0;'>The console log is also kept in flash (" + String(ConsoleLog::bytes() / 1024) + " of " + String(ConsoleLog::capacity() / 1024) + " KB, written every 30 s). <a href='" + String(CONSOLE_TXT_URL) + "'>Download log</a> &middot; <form method='post' action='" + String(CONSOLE_CLEAR_URL) + "' style='display:inline' onsubmit=\"return confirm('Delete the saved console log?')\"><button type='submit' style='width:auto;line-height:1.4rem;font-size:0.8rem;padding:0 8px;background-color:#999;'>Clear</button></form></div>";
+  s += "<div style='font-size:0.85em;color:#555;margin:4px 0 0 0;'>The console log is also kept in flash (" + String(ConsoleLog::bytes() / 1024) + " of " + String(ConsoleLog::capacity() / 1024) + " KB, written every 30 s). <a href='" + String(CONSOLE_TXT_URL) + "?h=24'>Download last 24 h</a> &middot; <a href='" + String(CONSOLE_TXT_URL) + "'>all</a> &middot; <form method='post' action='" + String(CONSOLE_CLEAR_URL) + "' style='display:inline' onsubmit=\"return confirm('Delete the saved console log?')\"><button type='submit' style='width:auto;line-height:1.4rem;font-size:0.8rem;padding:0 8px;background-color:#999;'>Clear</button></form></div>";
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(OPTIONS_URL) + "';\">Station options</button><br />";
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
   s += FPSTR(IOTWEBCONF_HTML_END);
@@ -684,6 +716,7 @@ else {
   data_string += "," + batteryString() + ",";
   data_string += String(Battery::socTemp(), 1) + " &deg;C,";
   data_string += bootString();
+  data_string += "," + heapString() + "," + mqttDropString();
 
 
   server.sendContent(data_string + "\n");
@@ -826,7 +859,67 @@ void ConfigManager::handleOptions()
   if (!checkAuth())
     return;
 
+  // export: the options as a JSON file; import: the same file sent back (fields missing from it keep their value)
+  if (server.hasArg("export"))
+  {
+    const Options::Values& o = Options::get();
+    String j = "{\"tinygs_station_options\":1,\"bp\":" + String(o.batteryProtect) + ",\"cpu\":" + String(o.cpu80) +
+               ",\"wifi\":" + String(o.wifiMaxSave) + ",\"wlowtx\":" + String(o.wifiLowTx) + ",\"fskcrc\":" + String(o.longFskNoCrc) +
+               ",\"finedop\":" + String(o.fineFskDoppler) + ",\"crcfix1\":" + String(o.crcFix1Bit) + ",\"ledb\":" + String(o.ledBlink) +
+               ",\"mask\":" + String(o.horizonMask) + ",\"noreset\":" + String(o.ignoreServerReset) + ",\"dw\":[";
+    for (int i = 0; i < 8; i++)
+      j += String(i ? "," : "") + o.dirWeight[i];
+    j += "],\"fullel\":" + String(o.fullEl) + ",\"minel\":" + String(o.minEl) + ",\"tqw\":" + String(o.tianqiWeight) +
+         ",\"foffon\":" + String(o.localFoff) + ",\"foffhz\":" + String(o.foffHz) + ",\"batscale\":" + String(o.batScale, 4) + "}\n";
+    char name[80];
+    time_t now = time(NULL);
+    struct tm lt;
+    localtime_r(&now, &lt);
+    snprintf(name, sizeof(name), "attachment; filename=\"tinygs-options-%04d%02d%02d.json\"", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
+    server.sendHeader(F("Content-Disposition"), name);
+    server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
+    server.send(200, F("application/json"), j);
+    return;
+  }
+
   bool saved = false;
+  String importMsg;
+  if (server.method() == HTTP_POST && server.hasArg("import"))
+  {
+    const String& body = server.arg("import");
+    StaticJsonDocument<768> doc;
+    if (body.length() > 1024)
+      importMsg = F("<div class='R'>Not imported: the file is too large for station options.</div>");
+    else if (deserializeJson(doc, body) != DeserializationError::Ok || !doc.containsKey("tinygs_station_options"))
+      importMsg = F("<div class='R'>Not imported: this is not a station options file.</div>");
+    else
+    {
+      Options::Values v = Options::get();
+      auto b = [&](const char* k, bool& f) { if (doc.containsKey(k)) f = doc[k].as<int>() != 0; };
+      b("bp", v.batteryProtect); b("cpu", v.cpu80); b("wifi", v.wifiMaxSave); b("wlowtx", v.wifiLowTx);
+      b("fskcrc", v.longFskNoCrc); b("finedop", v.fineFskDoppler); b("crcfix1", v.crcFix1Bit); b("ledb", v.ledBlink);
+      b("mask", v.horizonMask); b("noreset", v.ignoreServerReset); b("foffon", v.localFoff);
+      JsonArray dw = doc["dw"];
+      if (!dw.isNull() && dw.size() == 8)
+        for (int i = 0; i < 8; i++) v.dirWeight[i] = constrain(dw[i].as<int>(), 0, 100);
+      if (doc.containsKey("fullel")) v.fullEl = constrain(doc["fullel"].as<int>(), 15, 90);
+      if (doc.containsKey("minel")) v.minEl = constrain(doc["minel"].as<int>(), 0, 30);
+      if (doc.containsKey("tqw")) v.tianqiWeight = constrain(doc["tqw"].as<int>(), 0, 200);
+      if (doc.containsKey("foffhz")) v.foffHz = constrain(doc["foffhz"].as<int>(), -20000, 20000);
+      if (doc.containsKey("batscale"))
+      {
+        float f = doc["batscale"].as<float>();
+        v.batScale = (f >= 1.0f && f <= 20.0f) ? f : 0;   // 0: the board's default factor
+      }
+      Log::console(PSTR("Station options imported from a file"));
+      Options::save(v);
+      Battery::remeasure();
+      Radio::applyFreqOffset();
+      if (WiFi.isConnected())
+        Options::apply();
+      importMsg = F("<div style='color:green;'>Imported, saved and applied.</div>");
+    }
+  }
   if (server.method() == HTTP_POST && server.hasArg("save"))
   {
     Options::Values v = Options::get();
@@ -886,6 +979,7 @@ void ConfigManager::handleOptions()
   s += F("<h3>Station options</h3>");
   if (saved)
     s += F("<div style='color:green;'>Saved and applied.</div>");
+  s += importMsg;
   s += "<form method='post' action='" + String(OPTIONS_URL) + "'><div class='opt'>";
   if (Battery::available())
   {
@@ -915,7 +1009,7 @@ void ConfigManager::handleOptions()
   s += String(F("<label><input type='checkbox' name='wifi' value='1'")) + (Options::wifiMaxSave() ? " checked" : "") + F("> Maximum WiFi power saving</label>");
   s += F("<div class='h'>WiFi stays connected but wakes up less often between router beacons. Commands and the web pages respond more slowly; with some routers the connection can become less stable. Default WiFi power saving is always on.</div>");
   s += String(F("<label><input type='checkbox' name='wlowtx' value='1'")) + (Options::wifiLowTx() ? " checked" : "") + F("> Low WiFi transmit power (11 dBm)</label>");
-  s += String(F("<div class='h'>Sends at 11 dBm instead of 19.5 dBm. The board then draws smaller current peaks, which helps against restarts (brownout) on a weak USB supply or a low battery. With the router far away the connection can drop: the console log shows the router signal when this changes (now ")) + String(WiFi.RSSI()) + F(" dBm; about -70 dBm or better is fine). Updates from GitHub always use at most 15 dBm.</div>");
+  s += String(F("<div class='h'>Sends at 11 dBm instead of 19.5 dBm. The board then draws smaller current peaks, which helps against restarts (brownout) on a weak USB supply or a low battery. With the router far away the connection can drop: the console log shows the router signal when this changes (now ")) + String(WiFi.RSSI()) + F(" dBm; about -70 dBm or better is fine). Updates from GitHub and file uploads always use 19.5 dBm.</div>");
   s += String(F("<label><input type='checkbox' name='fskcrc' value='1'")) + (Options::longFskNoCrc() ? " checked" : "") + F("> Long FSK packets without CRC error mark</label>");
   s += F("<div class='h'>For FSK packets of 65 bytes or more (for example GeoScan image packets), a failed software CRC check is not reported: the packet is sent to TinyGS with its bytes, as SX127x boards do (they do not check these packets). The station still checks it: the packet log and statistics show the real result. Off: such packets are sent as \"Error_CRC\", the TinyGS default for SX126x boards.</div>");
   s += String(F("<label><input type='checkbox' name='finedop' value='1'")) + (Options::fineFskDoppler() ? " checked" : "") + F("> Fine Doppler tracking for FSK satellites</label>");
@@ -950,6 +1044,10 @@ void ConfigManager::handleOptions()
     s += String(o.foffHz) + F("'> Hz is used instead. Find it by comparing LoRa packets with other stations: (frequency error + Doppler) should match theirs. Applied from the next satellite assignment.</div>");
   }
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
+  s += "<div class='opt' style='margin-top:14px;'><b>Back up the options</b><div class='h' style='margin-left:0'>Save them to a file, and load that file after a reset of the board or on another station. Only the options on this page; the WiFi and TinyGS settings are not included.</div>"
+       "<a href='" + String(OPTIONS_URL) + "?export=1'><button type='button' style='width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 12px;margin:4px;'>Export to file</button></a>"
+       "<form method='post' action='" + String(OPTIONS_URL) + "' id='impf' style='display:inline'><input type='hidden' name='import' id='impv'>"
+       "<label style='display:inline;font-weight:normal;margin:4px;'><input type='file' accept='.json,application/json' style='width:auto;' onchange=\"var f=this.files[0];if(!f)return;if(f.size>1024){alert('Not a station options file (too large).');return;}var r=new FileReader();r.onload=function(){if(confirm('Replace the station options with the ones in '+f.name+'?')){document.getElementById('impv').value=r.result;document.getElementById('impf').submit();}};r.readAsText(f);\"> Import from file</label></form></div>";
   s += F("<div class='opt' style='font-size:0.85em;color:#555;margin-top:10px;'>Compare the battery history chart on the dashboard before and after a change to see how long the battery lasts.</div>");
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(DASHBOARD_URL) + "';\">Station dashboard</button><br /><br />";
   s += "<button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
@@ -1103,15 +1201,18 @@ void ConfigManager::handlePacketsCsv()
   time_t now = time(NULL);
   struct tm lt;
   localtime_r(&now, &lt);
-  snprintf(name, sizeof(name), "attachment; filename=\"tinygs-packets-%04d%02d%02d-%02d%02d.csv\"",
-           lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min);
+  // ?h=24: only the last 24 h (any number of hours up to 30 days)
+  uint32_t hours = server.hasArg("h") ? constrain(server.arg("h").toInt(), 0, 720) : 0;
+  uint32_t since = hours && now > 1600000000 ? (uint32_t)now - hours * 3600 : 0;
+  snprintf(name, sizeof(name), "attachment; filename=\"tinygs-packets-%04d%02d%02d-%02d%02d%s.csv\"",
+           lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, since ? "-last" : "");
   server.sendHeader(F("Content-Disposition"), name);
   server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, F("text/csv"), "");
   perfServer = &server;
   Options::boost();   // CPU, WiFi power saving off, full transmit power: the download is faster
-  PacketLog::writeCsv(sendDownloadChunk);
+  PacketLog::writeCsv(sendDownloadChunk, since);
   server.sendContent("");
   Options::apply();
 }
@@ -1125,15 +1226,24 @@ void ConfigManager::handleConsoleTxt()
   time_t now = time(NULL);
   struct tm lt;
   localtime_r(&now, &lt);
-  snprintf(name, sizeof(name), "attachment; filename=\"tinygs-console-%04d%02d%02d-%02d%02d.txt\"",
-           lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min);
+  uint32_t hours = server.hasArg("h") ? constrain(server.arg("h").toInt(), 0, 720) : 0;
+  char since[24] = "";
+  if (hours && now > 1600000000)
+  {
+    time_t from = now - (time_t)hours * 3600;
+    struct tm fl;
+    localtime_r(&from, &fl);
+    strftime(since, sizeof(since), "%Y-%m-%d %H:%M:%S", &fl);   // the lines are stamped in local time
+  }
+  snprintf(name, sizeof(name), "attachment; filename=\"tinygs-console-%04d%02d%02d-%02d%02d%s.txt\"",
+           lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, since[0] ? "-last" : "");
   server.sendHeader(F("Content-Disposition"), name);
   server.sendHeader(F("Cache-Control"), F("no-cache, no-store, must-revalidate"));
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, F("text/plain; charset=UTF-8"), "");
   perfServer = &server;
   Options::boost();
-  ConsoleLog::writeText(sendDownloadChunk);
+  ConsoleLog::writeText(sendDownloadChunk, since[0] ? since : nullptr);
   server.sendContent("");
   Options::apply();
 }
