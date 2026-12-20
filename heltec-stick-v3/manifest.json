@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "1373c4d",
+   "date": "2026-12-20",
+   "notes": "Smart selection: a satellite high in the sky is no longer left for one just rising.",
+   "file": "firmware.bin",
+   "size": 1795648,
+   "sha256": "41526dd206c5a4a2ca1d4c0f6c11c3e18998d6413b5f5b2f4e3feecd21a3e38e"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "3485af0",
    "date": "2026-12-20",
-   "notes": "9 KB less static RAM (console log and MQTT buffers), RX queue 6.",
-   "file": "firmware.bin",
+   "notes": "Older version: 9 KB less static RAM, RX queue 6.",
+   "file": "archive/fw-3485af0.bin",
    "size": 1794816,
    "sha256": "106ebc049764f80dc492444884c6d2c7643c15d9e08e0410fc4bceee0818716f"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-a764571.bin",
    "size": 1800176,
    "sha256": "4b85fb838ea6f7a4bfe981a7106e4b23f20960da6888a2d6204b1df43051600a"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "484d4c0",
-   "date": "2026-12-20",
-   "notes": "Older version: battery history every 30 min, 10 KB more free RAM.",
-   "file": "archive/fw-484d4c0.bin",
-   "size": 1799872,
-   "sha256": "135d51c8cf2e787752e0fed1050ffa8cd051425a01af894e604f2f694c6c601c"
   }
  ]
 }

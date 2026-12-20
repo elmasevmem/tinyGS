@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| 3485af0 | 2026-12-20 | 9 KB less static RAM, RX queue 6. |
 | ab63f02 | 2026-12-20 | Short packet guards, WiFi renewal, brownout count, ArduinoOTA removed. |
 | c46fd58 | 2026-12-20 | WiFi drop log fix. |
 | 5d1b9ad | 2026-12-20 | Full WiFi transmit power while updating, download speed in the log. |
