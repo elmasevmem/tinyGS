@@ -176,7 +176,9 @@ ConfigManager::ConfigManager()
           }
           return true;
         });
+        httpUpdater.onStart([] { Options::boost(); });   // restored by apply() if it fails; a success restarts
         httpUpdater.onFailed([this](size_t bytes, uint32_t ms, const String &why) {
+          Options::apply();
           Log::console(PSTR("Update by file upload from %s not installed: %s (%u bytes in %u s; WiFi %d dBm, free memory %u bytes)"),
                        server.client().remoteIP().toString().c_str(), why.c_str(), (unsigned)bytes, (unsigned)(ms / 1000),
                        WiFi.isConnected() ? WiFi.RSSI() : 0, (unsigned)ESP.getFreeHeap());

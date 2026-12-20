@@ -130,6 +130,7 @@ class HTTPUpdateServer
                   _setUpdaterError();
               } else {
                   _began = true;
+                  if (_onStart) _onStart();
               }
           } else if(_authenticated && upload.status == UPLOAD_FILE_WRITE && _began && !_updaterError.length()){
               if (_serial_output) Serial.printf(".");
@@ -165,6 +166,7 @@ class HTTPUpdateServer
     // asked when an upload starts; return false and a reason to refuse it
     void onCanStart(std::function<bool(String&)> cb) { _canStart = cb; }
     // called when an upload does not end in a restart: bytes received, ms since the start, reason
+    void onStart(std::function<void()> cb) { _onStart = cb; }   // a file is being received
     void onFailed(std::function<void(size_t, uint32_t, const String&)> cb) { _onFailed = cb; }
 
     void updateCredentials(const String& username, const String& password)
@@ -202,6 +204,7 @@ class HTTPUpdateServer
     uint32_t _startMs = 0;
     std::function<void(size_t)> _beforeRestart;
     std::function<bool(String&)> _canStart;
+    std::function<void()> _onStart;
     std::function<void(size_t, uint32_t, const String&)> _onFailed;
     const char* serverIndex PROGMEM =
 R"(<html><body><form method='POST' action='' enctype='multipart/form-data'>

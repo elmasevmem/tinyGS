@@ -134,15 +134,16 @@ static void setTxPower(wifi_power_t p)
 
 void Options::boost()
 {
-  // 160 MHz (not 240) and a WiFi transmit power of at most 15 dBm: a download at 240 MHz and full power ended
-  // in a brownout on a weak USB supply. The download mostly receives, so a lower transmit power costs little.
+  // 160 MHz (not 240): a download at 240 MHz ended in a brownout on a weak USB supply. Full WiFi transmit power
+  // even with the low power option: the router must hear every acknowledgement, at 11-15 dBm downloads ran at
+  // 3 KB/s and broke off while the router had dropped the link to 1 Mbit/s.
   uint32_t fast = 160;
   if (getCpuFrequencyMhz() != fast || v.wifiMaxSave)
     Log::console(PSTR("Download: CPU %u MHz and WiFi power saving off until it is done"), (unsigned)fast);
   if (getCpuFrequencyMhz() != fast)
     setCpuFrequencyMhz(fast);
   WiFi.setSleep(WIFI_PS_NONE);
-  setTxPower(v.wifiLowTx ? WIFI_POWER_11dBm : WIFI_POWER_15dBm);
+  setTxPower(WIFI_POWER_19_5dBm);
 }
 
 bool Options::batteryProtect() { return get().batteryProtect; }

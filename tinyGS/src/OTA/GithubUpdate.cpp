@@ -25,6 +25,7 @@ namespace {
   int pendingIndex = -1;
   String lastErr;
   int lastPct = -1;
+  uint32_t dlStart = 0;   // millis() when the current try started, for the speed in the log
   // lines of the current/last update for the "Update from GitHub" page (also written to the console)
   String ulog;
   int ustate = 0;   // see GithubUpdate::state()
@@ -239,7 +240,8 @@ void GithubUpdate::loop()
     int pct = total > 0 ? (int)((int64_t)cur * 100 / total) : 0;
     if (pct / 10 != lastPct / 10) {
       lastPct = pct;
-      ul("Update from GitHub: %d%%", pct);
+      uint32_t s = (millis() - dlStart) / 1000;
+      ul("Update from GitHub: %d%% (%u KB/s)", pct, s ? (unsigned)(cur / 1024 / s) : 0);
     }
     service();
   });
@@ -266,6 +268,7 @@ void GithubUpdate::loop()
         ul("Update from GitHub: WiFi is not connected");
     }
     lastPct = -1;
+    dlStart = millis();
     WiFiClientSecure client;
     client.useBuiltinCACertBundle();
     if (api)
