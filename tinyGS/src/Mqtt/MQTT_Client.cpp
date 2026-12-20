@@ -118,16 +118,13 @@ void MQTT_Client::loop()
         formatDuration(dropUpSec, up, sizeof(up));
         if (dropWifiLost)
         {
+          char sig[20] = "WiFi not connected";   // no signal reading while the WiFi is down
+          if (WiFi.isConnected()) snprintf(sig, sizeof(sig), "WiFi %d dBm", rssi);
           if (dropWifiReason)
-          {
-            char sig[20] = "WiFi not connected";   // no signal reading while the WiFi is down
-            if (WiFi.isConnected()) snprintf(sig, sizeof(sig), "WiFi %d dBm", rssi);
-            if (dropWifiReason)
-              Log::console(PSTR("Attempting MQTT connection... (WiFi lost: %s (%u) after %s, %s)"),
-                           WiFi.disconnectReasonName((wifi_err_reason_t)dropWifiReason), (unsigned)dropWifiReason, up, sig);
-            else
-              Log::console(PSTR("Attempting MQTT connection... (WiFi disconnected after %s, %s)"), up, sig);
-          }
+            Log::console(PSTR("Attempting MQTT connection... (WiFi lost: %s (%u) after %s, %s)"),
+                         WiFi.disconnectReasonName((wifi_err_reason_t)dropWifiReason), (unsigned)dropWifiReason, up, sig);
+          else
+            Log::console(PSTR("Attempting MQTT connection... (WiFi disconnected after %s, %s)"), up, sig);
         }
         else if (dropState == MQTT_CONNECTION_TIMEOUT)
         {
