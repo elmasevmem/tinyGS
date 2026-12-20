@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
-   "commit": "5d1b9ad",
+   "commit": "c46fd58",
    "date": "2026-12-20",
    "notes": "Smart satellite selection with turned-down assignments taken up again, fine FSK Doppler, single-bit CRC fix, packet log CSV, console log in flash (without hex dumps), coloured dashboard console, station performance with WiFi signal history, lighter dashboard (scripts kept by the browser), battery reading and history (calibrated from Station options), local frequency offset option, restart reason on the OLED and dashboard, goes on with the last satellite after a restart, update from GitHub, file upload that survives short WiFi stalls, full WiFi transmit power while updating. Compact 64x32 display pages. No 410 MHz limit (SX1262). Updates from the TinyGS server are off.",
    "file": "firmware.bin",
+   "size": 1804768,
+   "sha256": "042f710d3b7e9c50fc7cc6e6ac03d76de3fd669e81f99ccdc25103fa6c891d8c"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
+   "commit": "5d1b9ad",
+   "date": "2026-12-20",
+   "notes": "Older version: full WiFi transmit power while updating.",
+   "file": "archive/fw-5d1b9ad.bin",
    "size": 1804784,
    "sha256": "4d3e368a0a1dd4ae9d5a3659e7adb5a828d1ad7ab8f47b300bc929be88a1a36a"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-e353c75.bin",
    "size": 1794896,
    "sha256": "0ce9ab5b59beb7370d3c96bf42fc8b66f74c70aa1d33e3772506c45fb90ddcb1"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "0942476",
-   "date": "2026-12-19",
-   "notes": "Older version: AX.100 Mode 5 decoder, 1280 byte MQTT buffer.",
-   "file": "archive/fw-0942476.bin",
-   "size": 1794192,
-   "sha256": "34030f2d1bc3dbc9db2c222e0cb5f6c27b473f0f666e31058e6366da8969c125"
   }
  ]
 }
