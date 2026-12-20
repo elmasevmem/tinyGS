@@ -168,18 +168,18 @@ void ConsoleLog::add(const char* line)
   portEXIT_CRITICAL(&mux);
 }
 
+// Writes the staged lines in 1 KB pieces taken off the front of the stage (no second 6 KB copy kept in RAM).
+// Lines added meanwhile stay for the next flush. Called from the loop task only.
 void ConsoleLog::flush()
 {
   if (!loaded) load();
-  static char out[STAGE_SIZE];
   size_t n;
   uint32_t lost;
   portENTER_CRITICAL(&mux);
   n = stageLen;
-  memcpy(out, stage, n);
-  stageLen = 0;
   lost = dropped;
   dropped = 0;
+  if (!fsReady) stageLen = 0;
   portEXIT_CRITICAL(&mux);
   lastFlush = millis();
   if (!fsReady || (n == 0 && lost == 0)) return;
@@ -192,14 +192,25 @@ void ConsoleLog::flush()
     setCurrent(next);
     f = LittleFS.open(FILES[cur], "a");
   }
-  if (!f) return;
-  if (lost) {
+  if (lost && f) {
     char msg[64];
     snprintf(msg, sizeof(msg), "(%lu console lines not saved: too many at once)\n", (unsigned long)lost);
     f.write((const uint8_t*)msg, strlen(msg));
   }
-  f.write((const uint8_t*)out, n);
-  f.close();
+  char buf[1024];
+  while (n) {
+    size_t k = n < sizeof(buf) ? n : sizeof(buf);
+    portENTER_CRITICAL(&mux);
+    if (k > stageLen) k = stageLen;   // cleared meanwhile
+    memcpy(buf, stage, k);
+    memmove(stage, stage + k, stageLen - k);
+    stageLen -= k;
+    portEXIT_CRITICAL(&mux);
+    if (!k) break;
+    if (f) f.write((const uint8_t*)buf, k);   // without a file the lines are dropped, as before
+    n -= k;
+  }
+  if (f) f.close();
 }
 
 void ConsoleLog::loop()
@@ -216,7 +227,7 @@ void ConsoleLog::writeText(void (*send)(const String&))
 {
   flush();
   if (!fsReady) { send(F("The flash file system is not available.\n")); return; }
-  static char buf[1024];
+  char buf[1024];   // on the loop task's stack (16 KB), not kept in RAM
   for (int k = 0; k < 2; k++) {
     File f = LittleFS.open(FILES[k == 0 ? (cur ^ 1) : cur], "r");
     if (!f) continue;

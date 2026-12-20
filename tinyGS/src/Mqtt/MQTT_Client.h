@@ -127,7 +127,8 @@ private:
   //bool usingNewCert = true;
   SemaphoreHandle_t radioConfigMutex;
   QueueHandle_t rxQueue;
-  static const int RX_QUEUE_SIZE = 10;  // Cola de hasta 10 paquetes
+  // 6 x ~830 bytes of heap: Tianqi sends a packet every 15 s, so 6 cover more than a minute without MQTT
+  static const int RX_QUEUE_SIZE = 6;
   unsigned long lastPing = 0;
   unsigned long lastConnectionAtempt = 0;
   uint8_t connectionAtempts = 0;

@@ -825,6 +825,10 @@ static bool replaying = false;
 // one buffer for the replayed assignments (restore, retake, Listen): they never run inside each other, and the
 // HTTPS update check needs every KB of a large free block while MQTT holds its TLS connection
 static uint8_t replayBuf[1024];
+// one scratch buffer for short-lived copies that are parsed in place (zero-copy) or serialized: rejectedTle(),
+// selectionJson() and the assignment hash. None of them runs inside another while the buffer is in use; it
+// cannot be replayBuf (a replayed assignment is parsed while the hash is computed) or the begine "original".
+static uint8_t scratchBuf[1024];
 
 // Pick by hand (dashboard "Listen" button): the station takes a satellite from the turned-down list whatever
 // its score, and keeps it until its pass is over (or "Auto" is pressed). Assignments for other satellites that
@@ -866,8 +870,8 @@ static void forgetRejected(const char* sat)
 static bool rejectedTle(const RejectedAssignment& r, uint8_t* tle)
 {
   StaticJsonDocument<768> doc;
-  static uint8_t copy[sizeof(r.payload)];   // parsing changes its input (zero-copy); keep the stored payload intact.
-  memcpy(copy, r.payload, r.len);           // static: the loop task's stack is small (8 KB)
+  uint8_t* copy = scratchBuf;   // parsing changes its input (zero-copy); keep the stored payload intact
+  memcpy(copy, r.payload, r.len);
   if (deserializeJson(doc, copy, r.len) != DeserializationError::Ok)
     return false;
   const char* b64 = doc.containsKey("tle") ? doc["tle"].as<const char*>() : (doc.containsKey("tlx") ? doc["tlx"].as<const char*>() : nullptr);
@@ -927,13 +931,13 @@ void MQTT_Client::selectionJson(String& out)
     RejectedAssignment& r = rejected[i];
     if (r.at == 0 || millis() - r.at > REJECTED_MAX_AGE_MS)
       continue;
+    uint8_t tle[64] = {0};
+    rejectedTle(r, tle);   // first: it uses the scratch buffer that doc below points into
     StaticJsonDocument<768> doc;
-    static uint8_t copy[sizeof(r.payload)];   // parsing changes its input (zero-copy); not on the small loop stack
-    memcpy(copy, r.payload, r.len);           // (rejectedTle() below has its own buffer)
+    uint8_t* copy = scratchBuf;   // parsing changes its input (zero-copy)
+    memcpy(copy, r.payload, r.len);
     if (deserializeJson(doc, copy, r.len) != DeserializationError::Ok)
       continue;
-    uint8_t tle[64] = {0};
-    rejectedTle(r, tle);
     int left = 0;
     float score = 0;
     selectionEntry(items[i], r.sat, doc["mode"] | "", doc["freq"] | 0.0f, tle, (millis() - r.at) / 1000, &left, &score);
@@ -1466,8 +1470,8 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       rest.set(doc);
       rest.remove("tle");
       rest.remove("tlx");
-      static char restBuf[1024];
-      size_t n = serializeJson(rest, restBuf, sizeof(restBuf));
+      char* restBuf = (char*)scratchBuf;
+      size_t n = serializeJson(rest, restBuf, sizeof(scratchBuf));
       for (size_t i = 0; i < n; i++)
         hash = (hash ^ (uint8_t)restBuf[i]) * 16777619u;
       hash = (hash ^ (orbitB64 ? (orbitComp ? 2u : 1u) : 0u)) * 16777619u;   // with / without Doppler compensation
