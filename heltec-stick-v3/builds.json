@@ -1,66 +1,66 @@
 [
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3",
-  "commit": "aaf4d36",
-  "date": "2026-12-20",
-  "notes": "Smart selection: the best waiting pass worth switching to is taken up; pass end = end of open sky.",
-  "file": "firmware.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "1373c4d",
-  "date": "2026-12-20",
-  "notes": "Older version: smart selection keeps a satellite high in the sky.",
-  "file": "archive/fw-1373c4d.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "3485af0",
-  "date": "2026-12-20",
-  "notes": "Older version: 9 KB less static RAM, RX queue 6.",
-  "file": "archive/fw-3485af0.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "ab63f02",
-  "date": "2026-12-20",
-  "notes": "Older version: WiFi renewal, brownout count, ArduinoOTA removed.",
-  "file": "archive/fw-ab63f02.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "c46fd58",
-  "date": "2026-12-20",
-  "notes": "Older version: WiFi drop log fix.",
-  "file": "archive/fw-c46fd58.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "5d1b9ad",
-  "date": "2026-12-20",
-  "notes": "Older version: full WiFi transmit power while updating.",
-  "file": "archive/fw-5d1b9ad.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "28985bd",
-  "date": "2026-12-20",
-  "notes": "Older version: safer file upload.",
-  "file": "archive/fw-28985bd.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "66fbf69",
-  "date": "2026-12-20",
-  "notes": "Older version: lighter dashboard, WiFi signal history.",
-  "file": "archive/fw-66fbf69.bin"
- }
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3",
+    "commit": "0e74e37",
+    "date": "2026-12-20",
+    "notes": "Health rows (memory, MQTT drops), last 24 h downloads, options export/import, day summary per satellite.",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
+    "commit": "aaf4d36",
+    "date": "2026-12-20",
+    "notes": "Older version: smart selection takes up the best waiting pass.",
+    "file": "archive/fw-aaf4d36.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
+    "commit": "1373c4d",
+    "date": "2026-12-20",
+    "notes": "Older version: smart selection keeps a satellite high in the sky.",
+    "file": "archive/fw-1373c4d.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
+    "commit": "3485af0",
+    "date": "2026-12-20",
+    "notes": "Older version: 9 KB less static RAM, RX queue 6.",
+    "file": "archive/fw-3485af0.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
+    "commit": "ab63f02",
+    "date": "2026-12-20",
+    "notes": "Older version: WiFi renewal, brownout count, ArduinoOTA removed.",
+    "file": "archive/fw-ab63f02.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
+    "commit": "c46fd58",
+    "date": "2026-12-20",
+    "notes": "Older version: WiFi drop log fix.",
+    "file": "archive/fw-c46fd58.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
+    "commit": "5d1b9ad",
+    "date": "2026-12-20",
+    "notes": "Older version: full WiFi transmit power while updating.",
+    "file": "archive/fw-5d1b9ad.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
+    "commit": "28985bd",
+    "date": "2026-12-20",
+    "notes": "Older version: safer file upload.",
+    "file": "archive/fw-28985bd.bin"
+  }
 ]

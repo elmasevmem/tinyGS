@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "0e74e37",
+   "date": "2026-12-20",
+   "notes": "Health rows (memory, MQTT drops), last 24 h downloads, options export/import, day summary per satellite.",
+   "file": "firmware.bin",
+   "size": 1810560,
+   "sha256": "28d4706889de8c81cff04ffe17a8ec5c007b361f8b8466e0e78c8493cf8663f4"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "aaf4d36",
    "date": "2026-12-20",
-   "notes": "Smart selection: the best waiting pass worth switching to is taken up; pass end = end of open sky.",
-   "file": "firmware.bin",
+   "notes": "Older version: smart selection takes up the best waiting pass.",
+   "file": "archive/fw-aaf4d36.bin",
    "size": 1795760,
    "sha256": "b5c0b4b2fc1b45c8ee64934b75f0bf248db205f2519ec6ac2cf5384efcc7ce53"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-28985bd.bin",
    "size": 1804416,
    "sha256": "1a2ac96407ee478a373baa7cfadab80d69df39763958f187becf7d07bf26a2b1"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "66fbf69",
-   "date": "2026-12-20",
-   "notes": "Older version: lighter dashboard, WiFi signal history.",
-   "file": "archive/fw-66fbf69.bin",
-   "size": 1802704,
-   "sha256": "68dabce949c766a0afe2247de5bd5b382770aef4615c47ef189935179c0ea2a9"
   }
  ]
 }
