@@ -2,10 +2,18 @@
  {
   "name": "heltec-stick-v3",
   "title": "Heltec Wireless Stick V3",
+  "commit": "aaf4d36",
+  "date": "2026-12-20",
+  "notes": "Smart selection: the best waiting pass worth switching to is taken up; pass end = end of open sky.",
+  "file": "firmware.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
   "commit": "1373c4d",
   "date": "2026-12-20",
-  "notes": "Smart selection: a satellite high in the sky is no longer left for one just rising.",
-  "file": "firmware.bin"
+  "notes": "Older version: smart selection keeps a satellite high in the sky.",
+  "file": "archive/fw-1373c4d.bin"
  },
  {
   "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
   "date": "2026-12-20",
   "notes": "Older version: lighter dashboard, WiFi signal history.",
   "file": "archive/fw-66fbf69.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "a764571",
-  "date": "2026-12-20",
-  "notes": "Older version: MQTT keep-alive 60 s, DNS failures logged correctly.",
-  "file": "archive/fw-a764571.bin"
  }
 ]

@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "aaf4d36",
+   "date": "2026-12-20",
+   "notes": "Smart selection: the best waiting pass worth switching to is taken up; pass end = end of open sky.",
+   "file": "firmware.bin",
+   "size": 1795760,
+   "sha256": "b5c0b4b2fc1b45c8ee64934b75f0bf248db205f2519ec6ac2cf5384efcc7ce53"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "1373c4d",
    "date": "2026-12-20",
-   "notes": "Smart selection: a satellite high in the sky is no longer left for one just rising.",
-   "file": "firmware.bin",
+   "notes": "Older version: smart selection keeps a satellite high in the sky.",
+   "file": "archive/fw-1373c4d.bin",
    "size": 1795648,
    "sha256": "41526dd206c5a4a2ca1d4c0f6c11c3e18998d6413b5f5b2f4e3feecd21a3e38e"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-66fbf69.bin",
    "size": 1802704,
    "sha256": "68dabce949c766a0afe2247de5bd5b382770aef4615c47ef189935179c0ea2a9"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "a764571",
-   "date": "2026-12-20",
-   "notes": "Older version: MQTT keep-alive 60 s, DNS failures logged correctly.",
-   "file": "archive/fw-a764571.bin",
-   "size": 1800176,
-   "sha256": "4b85fb838ea6f7a4bfe981a7106e4b23f20960da6888a2d6204b1df43051600a"
   }
  ]
 }
