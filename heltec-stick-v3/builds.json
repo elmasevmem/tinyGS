@@ -2,10 +2,18 @@
  {
   "name": "heltec-stick-v3",
   "title": "Heltec Wireless Stick V3",
+  "commit": "ab63f02",
+  "date": "2026-12-21",
+  "notes": "Smart satellite selection with turned-down assignments taken up again, fine FSK Doppler, single-bit CRC fix, packet log CSV, console log in flash (without hex dumps), coloured dashboard console, station performance with WiFi signal history, lighter dashboard (scripts kept by the browser), battery reading and history (calibrated from Station options), local frequency offset option, restart reason on the OLED and dashboard, goes on with the last satellite after a restart, update from GitHub, file upload that survives short WiFi stalls, full WiFi transmit power while updating, WiFi renewed when it gets stuck, brownout count. Compact 64x32 display pages. No 410 MHz limit (SX1262). Updates from the TinyGS server are off.",
+  "file": "firmware.bin"
+ },
+ {
+  "name": "heltec-stick-v3",
+  "title": "Heltec Wireless Stick V3 (older)",
   "commit": "c46fd58",
   "date": "2026-12-20",
-  "notes": "Smart satellite selection with turned-down assignments taken up again, fine FSK Doppler, single-bit CRC fix, packet log CSV, console log in flash (without hex dumps), coloured dashboard console, station performance with WiFi signal history, lighter dashboard (scripts kept by the browser), battery reading and history (calibrated from Station options), local frequency offset option, restart reason on the OLED and dashboard, goes on with the last satellite after a restart, update from GitHub, file upload that survives short WiFi stalls, full WiFi transmit power while updating. Compact 64x32 display pages. No 410 MHz limit (SX1262). Updates from the TinyGS server are off.",
-  "file": "firmware.bin"
+  "notes": "Older version: WiFi drop log fix.",
+  "file": "archive/fw-c46fd58.bin"
  },
  {
   "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
   "date": "2026-12-20",
   "notes": "Older version: MQTT disconnect reasons in the console.",
   "file": "archive/fw-cbfa35e.bin"
- },
- {
-  "name": "heltec-stick-v3",
-  "title": "Heltec Wireless Stick V3 (older)",
-  "commit": "e353c75",
-  "date": "2026-12-19",
-  "notes": "Older version: estimated SNR for FSK packets.",
-  "file": "archive/fw-e353c75.bin"
  }
 ]
