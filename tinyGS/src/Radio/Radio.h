@@ -74,7 +74,8 @@ public:
   // 60 deg and above (closer = stronger), times how open the sky is in that direction
   // path (optional, room for maxMinutes + 1 points): azimuth and elevation of each minute above the horizon
   // startMinute: count and score only from this minute on (the rest of a pass after another one ends)
-  // endMinute (optional): the minute after the last one above the horizon in an open direction, 0 if none
+  // endMinute (optional): the minute after the last one in the open sky (weight 50 % or more); without such a
+  // minute, after the last one with any weight; 0 if none
   static int minutesInView(const uint8_t* tle, int maxMinutes = 15, float* score = nullptr,
                            int16_t (*path)[2] = nullptr, int* pathLen = nullptr, int startMinute = 0, int* endMinute = nullptr);
   float dopplerTolerance();      // Hz: retune when the Doppler shift has moved more than this

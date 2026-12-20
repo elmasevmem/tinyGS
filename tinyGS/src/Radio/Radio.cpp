@@ -211,6 +211,7 @@ int Radio::minutesInView(const uint8_t* tle, int maxMinutes, float* score, int16
   // within 3 minutes; the count stops when the satellite sets.
   int minutes = 0;
   bool up = false;
+  int endAny = 0;   // after the last minute up in any direction with a weight above 0 (when no open minute is left)
   for (int k = 0; k <= maxMinutes; k++) {
     double el, az;
     sat.predict(dt);
@@ -218,13 +219,17 @@ int Radio::minutesInView(const uint8_t* tle, int maxMinutes, float* score, int16
     if (el > 0) up = true;
     else if (up || k >= 3) break;
     float w = Options::skyWeight(az, el);
-    if (endMinute && el > 0 && w > 0) *endMinute = k + 1;
+    // the end of the pass is the end of its open sky (weight 50 % or more): a satellite that goes on behind the
+    // building in a low weight direction is not worth staying for
+    if (endMinute && el > 0 && w >= 0.5f) *endMinute = k + 1;
+    if (el > 0 && w > 0) endAny = k + 1;
     if (k < startMinute) { dt.add(60.0 / 86400.0); continue; }
     if (w >= 0.5f) minutes++;
     if (score) *score += (1.0f + (float)(el < 60 ? el : 60) / 30.0f) * w;
     if (path && pathLen && el > 0) { path[*pathLen][0] = (int16_t)lround(az); path[*pathLen][1] = (int16_t)lround(el); (*pathLen)++; }
     dt.add(60.0 / 86400.0);
   }
+  if (endMinute && *endMinute == 0) *endMinute = endAny;
   return minutes;
 }
 

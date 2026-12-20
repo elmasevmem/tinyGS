@@ -943,8 +943,8 @@ void MQTT_Client::selectionJson(String& out)
     out += "null";
   out += ",\"list\":[";
   bool first = true;
-  int bestI = -1;
-  float bestScore = 0;
+  int bestI = -1, takeI = -1;
+  float bestScore = 0, takeGain = 0;
   String items[8];
   bool take[8] = {false};
   for (int i = 0; i < 8; i++) {
@@ -961,9 +961,13 @@ void MQTT_Client::selectionJson(String& out)
     int left = 0;
     float score = 0;
     selectionEntry(items[i], r.sat, doc["mode"] | "", doc["freq"] | 0.0f, tle, (millis() - r.at) / 1000, &left, &score);
-    take[i] = !manualHold && left > 0 && (!curKnown || betterPass(curLeft, curScore, left, score, switchGain(tle, score, curEnd, Options::satWeight(r.sat))));
+    float gain = switchGain(tle, score, curEnd, Options::satWeight(r.sat));
+    take[i] = !manualHold && left > 0 && (!curKnown || betterPass(curLeft, curScore, left, score, gain));
+    // the same choice as retakeRejected(): among those worth switching to, the most lost by waiting
+    if (take[i] && (takeI < 0 || gain > takeGain)) { takeGain = gain; takeI = i; }
     if (left > 0 && score > bestScore) { bestScore = score; bestI = i; }
   }
+  if (takeI >= 0) bestI = takeI;
   for (int i = 0; i < 8; i++) {
     if (!items[i].length())
       continue;
@@ -1145,9 +1149,12 @@ void MQTT_Client::retakeRejected()
   int curEnd = 0;
   int curLeft = status.modeminfo.tle[0] != 0 ? Radio::minutesInView(status.modeminfo.tle, 15, &curScore, nullptr, nullptr, 0, &curEnd) : 0;
   curScore *= Options::satWeight(status.modeminfo.satellite);
+  // Among the turned-down passes that are worth switching to now, the one waiting would lose most of (a just
+  // rising pass with the highest score is not worth it and must not keep a better candidate waiting)
+  bool curKnown = status.modeminfo.tle[0] != 0;
   RejectedAssignment* best = nullptr;
   int bestLeft = 0;
-  float bestScore = 0, bestGain = 0;
+  float bestScore = 0, bestGain = -1;
   for (auto& r : rejected)
   {
     uint8_t tle[64] = {0};
@@ -1156,9 +1163,14 @@ void MQTT_Client::retakeRejected()
     float score = 0;
     int left = Radio::minutesInView(tle, 15, &score);
     score *= Options::satWeight(r.sat);
-    if (left > 0 && score > bestScore) { best = &r; bestLeft = left; bestScore = score; bestGain = switchGain(tle, score, curEnd, Options::satWeight(r.sat)); }
+    if (left <= 0)
+      continue;
+    float gain = switchGain(tle, score, curEnd, Options::satWeight(r.sat));
+    if (curKnown && !betterPass(curLeft, curScore, left, score, gain))
+      continue;
+    if (gain > bestGain || (gain == bestGain && score > bestScore)) { best = &r; bestLeft = left; bestScore = score; bestGain = gain; }
   }
-  if (!best || (status.modeminfo.tle[0] != 0 && !betterPass(curLeft, curScore, bestLeft, bestScore, bestGain)))
+  if (!best)
     return;
   Log::console(PSTR("Taking up %s again (turned down %lu min ago, %d min / score %.1f in the open sky this pass)"),
                best->sat, (unsigned long)((millis() - best->at) / 60000), bestLeft, bestScore);
