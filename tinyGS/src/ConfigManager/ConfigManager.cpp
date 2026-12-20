@@ -344,7 +344,7 @@ void ConfigManager::handleDashboard()
   s += FPSTR(PAGE_TITLE_HTML);
     // build svg of world map with animated satellite position
   // the land is drawn by the browser (wmDraw() in app.js); only the satellite position comes from here
-  s += "<div style='margin-left:35px'><svg width='100%' height='auto' viewBox='0 0 262 134' xmlns='http://www.w3.org/2000/svg'>"
+  s += "<div style='max-width:640px;margin:0 auto'><svg width='100%' height='auto' viewBox='0 0 262 134' xmlns='http://www.w3.org/2000/svg'>"
        "<rect x='1' y='1' width='262' height='134' stroke='gray' fill='none' stroke-width='2'/><g id='wmland'></g>";
   s += "<circle id='wmsatpos' cx='" + String(status.satPos[0] * 2 + 3) + "' cy='" + String(status.satPos[1] * 2 + 3) + "' stroke='red' fill='none' stroke-width='2'>"
        "<animate attributeName='r' values='2;4;6' dur='0.75s' repeatCount='indefinite'/></circle></svg></div>";
