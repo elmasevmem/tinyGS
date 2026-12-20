@@ -2,9 +2,9 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
-    "commit": "0e74e37",
+    "commit": "1fae906",
     "date": "2026-12-20",
-    "notes": "Health rows (memory, MQTT drops), last 24 h downloads, options export/import, day summary per satellite.",
+    "notes": "Health rows (memory, MQTT drops), last 24 h downloads, options export/import, day summary per satellite, smaller map.",
     "file": "firmware.bin"
   },
   {
