@@ -57,9 +57,9 @@ namespace {
   bool     warned = false;
 
   // ---- history ----
-  const uint32_t HIST_INTERVAL_S = 300;          // one point every 5 min
-  const size_t   HIST_LEN        = 2016;         // 7 days (12 KB in RAM and in flash)
-  const uint8_t  HIST_SAVE_EVERY = 6;            // write to flash every 30 min ...
+  const uint32_t HIST_INTERVAL_S = 1800;         // one point every 30 min (was 5 min: 12 KB of RAM)
+  const size_t   HIST_LEN        = 336;          // 7 days (2 KB in RAM and in flash)
+  const uint8_t  HIST_SAVE_EVERY = 1;            // write to flash at every point (every 30 min) ...
   const uint16_t HIST_SAVE_LOW_MV = 3400;        // ... or at every point when the battery is low
   const uint32_t HIST_MAGIC_OLD  = 0x42484931;   // "BHI1": whole history rewritten at every save
   const uint32_t HIST_MAGIC      = 0x42484932;   // "BHI2": records appended (Storage::RecordLog)
@@ -95,6 +95,15 @@ namespace {
           f.read((uint8_t*)hist, n * sizeof(HistPoint)) == n * sizeof(HistPoint))
         histCount = n;
       if (f) f.close();
+      histLog.rewrite(histCount, histAll);
+    }
+    // points closer than the interval (saved by an older version, every 5 min): keep one per interval
+    size_t kept = 0;
+    for (size_t i = 0; i < histCount; i++)
+      if (kept == 0 || hist[i].t - hist[kept - 1].t >= HIST_INTERVAL_S - 60)
+        hist[kept++] = hist[i];
+    if (kept < histCount) {
+      histCount = kept;
       histLog.rewrite(histCount, histAll);
     }
     Log::console(PSTR("Battery history: %u points loaded"), (unsigned)histCount);

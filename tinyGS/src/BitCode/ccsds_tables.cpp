@@ -6,7 +6,8 @@
 
 /* alpha-to table: ALPHA_TO[i] = alpha^i in GF(2^8)
  * Primitive polynomial: x^8 + x^7 + x^2 + x + 1  (0x187) */
-unsigned char CCSDS_alpha_to[] = {
+extern const unsigned char CCSDS_alpha_to[];
+const unsigned char CCSDS_alpha_to[] = {
     0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x87, 0x89, 0x95, 0xad, 0xdd, 0x3d,
     0x7a, 0xf4, 0x6f, 0xde, 0x3b, 0x76, 0xec, 0x5f, 0xbe, 0xfb, 0x71, 0xe2, 0x43, 0x86,
     0x8b, 0x91, 0xa5, 0xcd, 0x1d, 0x3a, 0x74, 0xe8, 0x57, 0xae, 0xdb, 0x31, 0x62, 0xc4,
@@ -29,7 +30,8 @@ unsigned char CCSDS_alpha_to[] = {
 };
 
 /* index-of table: INDEX_OF[v] = log_alpha(v), or 255 for v=0 */
-unsigned char CCSDS_index_of[] = {
+extern const unsigned char CCSDS_index_of[];
+const unsigned char CCSDS_index_of[] = {
     255,  0,   1,  99,   2, 198, 100, 106,   3, 205, 199, 188, 101, 126, 107,  42,
       4, 141, 206,  78, 200, 212, 189, 225, 102, 221, 127,  49, 108,  32,  43, 243,
       5,  87, 142, 232, 207, 172,  79, 131, 201, 217, 213,  65, 190, 148, 226, 180,

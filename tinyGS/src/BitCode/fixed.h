@@ -22,8 +22,8 @@ typedef uint8_t data_t;
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern unsigned char CCSDS_alpha_to[];
-extern unsigned char CCSDS_index_of[];
+extern const unsigned char CCSDS_alpha_to[];
+extern const unsigned char CCSDS_index_of[];
 #ifdef __cplusplus
 }
 #endif
