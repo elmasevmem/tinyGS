@@ -168,6 +168,19 @@ ConfigManager::ConfigManager()
           Battery::flush();
           ConsoleLog::flush();
         });
+        // never two updates at once: a GitHub download writes the same flash partition
+        httpUpdater.onCanStart([](String &why) {
+          if (GithubUpdate::pending() || GithubUpdate::state() == 1) {
+            why = F("an update from GitHub is in progress; wait until it ends");
+            return false;
+          }
+          return true;
+        });
+        httpUpdater.onFailed([this](size_t bytes, uint32_t ms, const String &why) {
+          Log::console(PSTR("Update by file upload from %s not installed: %s (%u bytes in %u s; WiFi %d dBm, free memory %u bytes)"),
+                       server.client().remoteIP().toString().c_str(), why.c_str(), (unsigned)bytes, (unsigned)(ms / 1000),
+                       WiFi.isConnected() ? WiFi.RSSI() : 0, (unsigned)ESP.getFreeHeap());
+        });
 #endif
       },
       [this](const char *userName, char *password) { httpUpdater.updateCredentials(userName, password); });
