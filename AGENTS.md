@@ -85,6 +85,7 @@ Her adım bir öncekinin başarısına bağlıdır; biri başarısız olursa dur
      ```
      python3 tools/make_manifest.py heltec-stick-v3
      ```
+   - En üstteki sürümün `notes` alanı yalnız o sürümdeki değişikliği anlatan kısa bir satır olur (tüm özellik listesi değil); eskiler "Older version: ..." ile başlar.
    - Sağlama dosyasını yenile:
      ```
      (cd heltec-stick-v3 && sha256sum *.bin > SHA256SUMS)
