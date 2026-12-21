@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| 1fae906 | 2026-12-21 | Version 3: health rows, last 24 h downloads, options export/import, day summary per satellite, smaller map. |
 | aaf4d36 | 2026-12-20 | Smart selection: the best waiting pass worth switching to is taken up; pass end = end of open sky. |
 | 1373c4d | 2026-12-20 | Smart selection keeps a satellite high in the sky. |
 | 3485af0 | 2026-12-20 | 9 KB less static RAM, RX queue 6. |

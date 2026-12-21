@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "01b2489",
+    "date": "2026-12-21",
+    "notes": "Day summary: filtered CRC errors counted, 32 rows, sorted by good packets.",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "1fae906",
     "date": "2026-12-20",
-    "notes": "Health rows (memory, MQTT drops), last 24 h downloads, options export/import, day summary per satellite, smaller map.",
-    "file": "firmware.bin"
+    "notes": "Older version: version 3 (health rows, last 24 h downloads, options backup, day summary).",
+    "file": "archive/fw-1fae906.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-20",
     "notes": "Older version: full WiFi transmit power while updating.",
     "file": "archive/fw-5d1b9ad.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "28985bd",
-    "date": "2026-12-20",
-    "notes": "Older version: safer file upload.",
-    "file": "archive/fw-28985bd.bin"
   }
 ]
