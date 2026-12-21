@@ -1102,6 +1102,7 @@ uint8_t Radio::listen()
     else
     {
       Log::consoleAsync(PSTR("Filter enabled, Error CRC filtered"));
+      Stats::countFilteredCrcError(packetSat(respFrame_raw, respLenRaw, false), status.lastPacketInfo.snr);
       PacketLog::add(PacketLog::CRC_ERROR | PacketLog::FILTERED, respFrame_raw, respLenRaw, nullptr, 0);
       delete[] respFrame;
       delete[] respFrame_raw;

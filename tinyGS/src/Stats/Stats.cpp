@@ -71,7 +71,7 @@ namespace {
   // elevation. All Tianqi satellites share one row (good packets are named Tianqi-29 etc., CRC errors just Tianqi).
   // Today is saved with the packet statistics; at the end of the day it is written to the console log and kept as
   // yesterday. Both are small LittleFS files, so a restart during the day does not lose the counts. ----
-  const size_t   SUM_LEN    = 16;               // more satellites in one day: the rest go to "others"
+  const size_t   SUM_LEN    = 32;               // more satellites in one day: the rest go to "others"
   const char*    SUM_TODAY  = "/sumt.bin";
   const char*    SUM_YDAY   = "/sumy.bin";
   const uint32_t MAGIC_SUM  = 0x314D5553;       // "SUM1"
@@ -160,6 +160,15 @@ namespace {
     return (lt.tm_year + 1900) * 10000 + (lt.tm_mon + 1) * 100 + lt.tm_mday;
   }
 
+  bool isOthers(const SatDay& e) { return strncmp(e.sat, "others", sizeof(e.sat)) == 0; }
+  // sort order of the summary rows: a comes before b
+  bool sumBefore(const SatDay& a, const SatDay& b)
+  {
+    if (isOthers(a) != isOthers(b)) return isOthers(b);
+    if (a.ok != b.ok) return a.ok > b.ok;
+    return a.bad > b.bad;
+  }
+
   // the day is over: summary to the console log, kept as yesterday
   void closeDay(uint32_t newYmd)
   {
@@ -168,8 +177,8 @@ namespace {
       uint8_t idx[SUM_LEN];
       uint32_t ok = 0, bad = 0;
       for (uint8_t i = 0; i < d.n; i++) { idx[i] = i; ok += d.s[i].ok; bad += d.s[i].bad; }
-      for (uint8_t i = 1; i < d.n; i++)   // most good packets first
-        for (uint8_t j = i; j > 0 && d.s[idx[j]].ok + d.s[idx[j]].bad > d.s[idx[j - 1]].ok + d.s[idx[j - 1]].bad; j--)
+      for (uint8_t i = 1; i < d.n; i++)   // most good packets first (then most CRC errors), "others" last
+        for (uint8_t j = i; j > 0 && sumBefore(d.s[idx[j]], d.s[idx[j - 1]]); j--)
           { uint8_t t = idx[j]; idx[j] = idx[j - 1]; idx[j - 1] = t; }
       Log::console(PSTR("Day summary %04lu-%02lu-%02lu: %u satellites, %lu packets with a good CRC, %lu CRC errors"),
                    (unsigned long)(d.ymd / 10000), (unsigned long)(d.ymd / 100 % 100), (unsigned long)(d.ymd % 100),
@@ -373,6 +382,16 @@ void Stats::update()
   if (fineUnsaved < 255) fineUnsaved++;
   addToCoarse(p);                                        // saves both files when a 30 min point is complete
   if (fineUnsaved >= FINE_SAVE_EVERY) saveHist();
+}
+
+void Stats::countFilteredCrcError(const char* satellite, float snr)
+{
+  if (!loaded) load();
+  time_t now = time(NULL);
+  if (!clockOk(now)) return;
+  checkDay(now);
+  addToSum(satellite, snr, true);
+  statsDirty = true;
 }
 
 void Stats::recordPacket(const char* satellite, float rssi, float snr, float freqError, size_t length, bool crcError)
