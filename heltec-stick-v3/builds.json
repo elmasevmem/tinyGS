@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "8315baa",
+    "date": "2026-12-22",
+    "notes": "Selection and console at the top, CPU speed 80/160/240 MHz, downloads keep 240 MHz, tables fit phones.",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "0540c4e",
     "date": "2026-12-22",
-    "notes": "Day summary: Today/Yesterday buttons, 16 rows with More, 64 satellites, filtered good packets counted, fits phones.",
-    "file": "firmware.bin"
+    "notes": "Older version: day summary with Today/Yesterday buttons and More, 64 satellites.",
+    "file": "archive/fw-0540c4e.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-20",
     "notes": "Older version: WiFi renewal, brownout count, ArduinoOTA removed.",
     "file": "archive/fw-ab63f02.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "c46fd58",
-    "date": "2026-12-20",
-    "notes": "Older version: WiFi drop log fix.",
-    "file": "archive/fw-c46fd58.bin"
   }
 ]

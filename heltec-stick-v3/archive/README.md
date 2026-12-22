@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| 0540c4e | 2026-12-22 | Day summary: Today/Yesterday buttons, 16 rows with More, 64 satellites, filtered good packets counted |
 | 01b2489 | 2026-12-21 | Day summary: filtered CRC errors counted, 32 rows, sorted by good packets |
 | 1fae906 | 2026-12-20 | Version 3: health rows, last 24 h downloads, options export/import, day summary per satellite, smaller map. |
 | aaf4d36 | 2026-12-20 | Smart selection: the best waiting pass worth switching to is taken up; pass end = end of open sky. |
