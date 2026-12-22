@@ -1483,7 +1483,10 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
         static char keptPass[25] = "";
         static uint32_t lastSkipLog = 0;
         static uint16_t notLogged = 0;
-        if (strncmp(keptPass, status.modeminfo.satellite, sizeof(keptPass) - 1) != 0 || millis() - lastSkipLog > 10 * 60 * 1000)
+        // an offered satellite with nothing left in the sky this pass (already set, or below the horizon) is
+        // only counted: "not switching to X (0 min / score 0.0)" said nothing
+        bool nothingLeft = newKnown && newScore <= 0;
+        if (!nothingLeft && (strncmp(keptPass, status.modeminfo.satellite, sizeof(keptPass) - 1) != 0 || millis() - lastSkipLog > 10 * 60 * 1000))
         {
           strncpy(keptPass, status.modeminfo.satellite, sizeof(keptPass) - 1);
           lastSkipLog = millis();
