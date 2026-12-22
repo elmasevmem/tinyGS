@@ -349,15 +349,20 @@ void ConfigManager::handleDashboard()
   s += "<circle id='wmsatpos' cx='" + String(status.satPos[0] * 2 + 3) + "' cy='" + String(status.satPos[1] * 2 + 3) + "' stroke='red' fill='none' stroke-width='2'>"
        "<animate attributeName='r' values='2;4;6' dur='0.75s' repeatCount='indefinite'/></circle></svg></div>";
   flush();
-
-
-
   if ((getMqttServer()[0] == '\0') || (getMqttUser()[0] == '\0') || (getMqttPass()[0] == '\0')) {
     s += F("Device is not connected to tinyGS.<br /> OTP code:"); 
     s += "<div style=\"color:blue;\"><h3><a href=\"https://tinygs.com/user/addstation\">" + String(mqttCredentials.getOTPCode()) + "</a></h3></div>";
     }
+  s += F("</div>");   // end of the centred block of the title and the map, as before
+  // most looked at first: what is being listened to and the console, then the status cards and the statistics
+  sendPgm("", SEL_BLOCK, "");
+  sendPgm("", IOTWEBCONF_CONSOLE_BODY_INNER, "");
+  s += "<div style='font-size:0.85em;color:#555;margin:4px 0 0 0;'>The console log is also kept in flash (" + String(ConsoleLog::bytes() / 1024) + " of " + String(ConsoleLog::capacity() / 1024) + " KB, written every 30 s). <a href='" + String(CONSOLE_TXT_URL) + "?h=24'>Download last 24 h</a> &middot; <a href='" + String(CONSOLE_TXT_URL) + "'>all</a> &middot; <form method='post' action='" + String(CONSOLE_CLEAR_URL) + "' style='display:inline' onsubmit=\"return confirm('Delete the saved console log?')\"><button type='submit' style='width:auto;line-height:1.4rem;font-size:0.8rem;padding:0 8px;background-color:#999;'>Clear</button></form></div>";
 
-  s += F("</table></div><div class=\"card\"><h3>Groundstation Status</h3><table id=""gsstatus"">");
+
+
+
+  s += F("<div class=\"card\"><h3>Groundstation Status</h3><table id=""gsstatus"">");
   s += "<tr><td>Name </td><td>" + String(getThingName()) + "</td></tr>";
   s += "<tr><td>Version </td><td>" + String(status.version) + "</td></tr>";
   s += "<tr><td>MQTT Server </td><td>" + String(status.mqtt_connected ? "<span class='G'>CONNECTED</span>" : "<span class='R'>NOT CONNECTED</span>") + "</td></tr>";
@@ -463,10 +468,7 @@ void ConfigManager::handleDashboard()
   s += F("</table></div>");
   if (Battery::available())
     sendPgm("", BATTERY_HISTORY_BLOCK, "");
-  sendPgm("", SEL_BLOCK, "");
   sendPgm("", PERF_BLOCK, "");
-  sendPgm("", IOTWEBCONF_CONSOLE_BODY_INNER, "");
-  s += "<div style='font-size:0.85em;color:#555;margin:4px 0 0 0;'>The console log is also kept in flash (" + String(ConsoleLog::bytes() / 1024) + " of " + String(ConsoleLog::capacity() / 1024) + " KB, written every 30 s). <a href='" + String(CONSOLE_TXT_URL) + "?h=24'>Download last 24 h</a> &middot; <a href='" + String(CONSOLE_TXT_URL) + "'>all</a> &middot; <form method='post' action='" + String(CONSOLE_CLEAR_URL) + "' style='display:inline' onsubmit=\"return confirm('Delete the saved console log?')\"><button type='submit' style='width:auto;line-height:1.4rem;font-size:0.8rem;padding:0 8px;background-color:#999;'>Clear</button></form></div>";
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(OPTIONS_URL) + "';\">Station options</button><br />";
   s += "<br /><button style='max-width: 1080px;' onclick=\"window.location.href='" + String(ROOT_URL) + "';\">Go Back</button><br /><br />";
   s += FPSTR(IOTWEBCONF_HTML_END);
