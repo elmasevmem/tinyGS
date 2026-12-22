@@ -44,7 +44,7 @@ namespace Options {
   void save(const Values& v);
   const Values& get();
   void apply(bool reconnected = false);   // CPU frequency, WiFi power saving and transmit power; reconnected: after a new WiFi connection
-  void boost();                 // 160 MHz, no WiFi power saving, full transmit power for a download; apply() restores the options
+  void boost();                 // at least 160 MHz, no WiFi power saving, full transmit power for a download; apply() restores the options
 
   bool batteryProtect();
   bool cpu80();
