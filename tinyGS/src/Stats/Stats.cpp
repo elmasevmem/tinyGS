@@ -71,7 +71,7 @@ namespace {
   // elevation. All Tianqi satellites share one row (good packets are named Tianqi-29 etc., CRC errors just Tianqi).
   // Today is saved with the packet statistics; at the end of the day it is written to the console log and kept as
   // yesterday. Both are small LittleFS files, so a restart during the day does not lose the counts. ----
-  const size_t   SUM_LEN    = 32;               // more satellites in one day: the rest go to "others"
+  const size_t   SUM_LEN    = 64;               // more satellites in one day (not seen yet): the rest go to "others"
   const char*    SUM_TODAY  = "/sumt.bin";
   const char*    SUM_YDAY   = "/sumy.bin";
   const uint32_t MAGIC_SUM  = 0x314D5553;       // "SUM1"
@@ -500,21 +500,30 @@ void Stats::writeJson(void (*send)(const String&), uint32_t hours)
   }
   c += "],\"sum\":[";
   {
-    DaySum y;
-    readSum(SUM_YDAY, y);
-    for (int k = 0; k < 2; k++) {
-      const DaySum& d = k == 0 ? sumToday : y;
-      c += String(k ? "," : "") + "[" + String(d.ymd) + ",[";
-      for (uint8_t i = 0; i < d.n; i++) {
-        const SatDay& e = d.s[i];
-        char nm[17];
-        memcpy(nm, e.sat, 16); nm[16] = 0;
-        c += String(i ? "," : "") + "[" + jsonStr(nm) + "," + String(e.ok) + "," + String(e.bad) + "," +
-             String(e.ok ? lroundf((float)e.snrSum10 / e.ok) : 0) + "," + String(e.ok ? e.best10 : 0) + "," + String(e.maxEl) + "]";
-        if (c.length() > 1000) { send(c); c = ""; }
-      }
-      c += "]]";
+    auto row = [&](const SatDay& e, bool first) {
+      char nm[17];
+      memcpy(nm, e.sat, 16); nm[16] = 0;
+      c += String(first ? "" : ",") + "[" + jsonStr(nm) + "," + String(e.ok) + "," + String(e.bad) + "," +
+           String(e.ok ? lroundf((float)e.snrSum10 / e.ok) : 0) + "," + String(e.ok ? e.best10 : 0) + "," + String(e.maxEl) + "]";
+      if (c.length() > 1000) { send(c); c = ""; }
+    };
+    c += "[" + String(sumToday.ymd) + ",[";
+    for (uint8_t i = 0; i < sumToday.n; i++) row(sumToday.s[i], i == 0);
+    c += "]]";
+    // yesterday is read from its file one row at a time: no 1.7 KB copy on the stack
+    uint32_t m = 0, ymd = 0;
+    uint8_t n = 0;
+    File f = LittleFS.open(SUM_YDAY, "r");
+    if (f && !(f.read((uint8_t*)&m, 4) == 4 && m == MAGIC_SUM && f.read((uint8_t*)&ymd, 4) == 4 && f.read(&n, 1) == 1 && n <= SUM_LEN))
+      { ymd = 0; n = 0; }
+    c += ",[" + String(ymd) + ",[";
+    for (uint8_t i = 0; f && i < n; i++) {
+      SatDay e;
+      if (f.read((uint8_t*)&e, sizeof(e)) != sizeof(e)) break;
+      row(e, i == 0);
     }
+    if (f) f.close();
+    c += "]]";
   }
   c += "],\"log\":[" + String(PacketLog::count()) + "," + String(PacketLog::bytes()) + "," + String(Storage::usedBytes()) + "," + String(Storage::totalBytes()) + "," + String(PacketLog::capacity()) + "]";
   c += ",\"sat\":" + jsonStr(status.modeminfo.satellite) + ",\"passes\":[";
