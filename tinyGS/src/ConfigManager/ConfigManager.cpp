@@ -863,7 +863,7 @@ void ConfigManager::handleOptions()
   if (server.hasArg("export"))
   {
     const Options::Values& o = Options::get();
-    String j = "{\"tinygs_station_options\":1,\"bp\":" + String(o.batteryProtect) + ",\"cpu\":" + String(o.cpu80) +
+    String j = "{\"tinygs_station_options\":1,\"bp\":" + String(o.batteryProtect) + ",\"cpu\":" + String(o.cpuMhz) +
                ",\"wifi\":" + String(o.wifiMaxSave) + ",\"wlowtx\":" + String(o.wifiLowTx) + ",\"fskcrc\":" + String(o.longFskNoCrc) +
                ",\"finedop\":" + String(o.fineFskDoppler) + ",\"crcfix1\":" + String(o.crcFix1Bit) + ",\"ledb\":" + String(o.ledBlink) +
                ",\"mask\":" + String(o.horizonMask) + ",\"noreset\":" + String(o.ignoreServerReset) + ",\"dw\":[";
@@ -896,7 +896,7 @@ void ConfigManager::handleOptions()
     {
       Options::Values v = Options::get();
       auto b = [&](const char* k, bool& f) { if (doc.containsKey(k)) f = doc[k].as<int>() != 0; };
-      b("bp", v.batteryProtect); b("cpu", v.cpu80); b("wifi", v.wifiMaxSave); b("wlowtx", v.wifiLowTx);
+      b("bp", v.batteryProtect); if (doc.containsKey("cpu")) v.cpuMhz = Options::validCpuMhz(doc["cpu"].as<int>()); b("wifi", v.wifiMaxSave); b("wlowtx", v.wifiLowTx);
       b("fskcrc", v.longFskNoCrc); b("finedop", v.fineFskDoppler); b("crcfix1", v.crcFix1Bit); b("ledb", v.ledBlink);
       b("mask", v.horizonMask); b("noreset", v.ignoreServerReset); b("foffon", v.localFoff);
       JsonArray dw = doc["dw"];
@@ -924,7 +924,7 @@ void ConfigManager::handleOptions()
   {
     Options::Values v = Options::get();
     v.batteryProtect = server.hasArg("bp");
-    v.cpu80 = server.hasArg("cpu");
+    v.cpuMhz = Options::validCpuMhz(server.arg("cpu").toInt());
     v.wifiMaxSave = server.hasArg("wifi");
     v.wifiLowTx = server.hasArg("wlowtx");
     v.longFskNoCrc = server.hasArg("fskcrc");
@@ -1001,8 +1001,12 @@ void ConfigManager::handleOptions()
     s += String(Battery::scale(), 3);
     s += F("'> (clear it for the default). Measure while the voltage is steady (not right after plugging USB in or out).</div>");
   }
-  s += String(F("<label><input type='checkbox' name='cpu' value='1'")) + (Options::cpu80() ? " checked" : "") + F("> Low power CPU (80 MHz)</label>");
-  s += F("<div class='h'>Runs the processor at 80 MHz instead of 240 MHz. Receiving and satellite tracking are not affected; the web pages and the MQTT connection setup are slower.");
+  s += F("<label>CPU speed <select name='cpu'>");
+  for (uint16_t m : {80, 160, 240})
+    if (Options::validCpuMhz(m) == m)
+      s += String(F("<option value='")) + String(m) + "'" + (Options::cpuMhz() == m ? " selected" : "") + ">" + String(m) + F(" MHz</option>");
+  s += F("</select></label>");
+  s += F("<div class='h'>Receiving and satellite tracking work the same at every speed. Lower speeds use less power and run cooler; the web pages and the MQTT connection setup are slower (80 MHz most). 160 MHz is a good middle. Downloads and updates run at 160 MHz at least.");
   if (getLowPower())
     s += F(" <b>Also enabled by \"lowPower\" in the advanced parameters.</b>");
   s += F("</div>");

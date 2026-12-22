@@ -19,7 +19,7 @@ void Options::load()
     return;
   Values d;
   v.batteryProtect = p.getBool("batprot", d.batteryProtect);
-  v.cpu80 = p.getBool("cpu80", d.cpu80);
+  v.cpuMhz = p.isKey("cpumhz") ? validCpuMhz(p.getUShort("cpumhz")) : (p.getBool("cpu80", false) ? 80 : d.cpuMhz);
   v.wifiMaxSave = p.getBool("wifimax", d.wifiMaxSave);
   v.wifiLowTx = p.getBool("wlowtx", d.wifiLowTx);
   v.longFskNoCrc = p.getBool("fsknocrc", d.longFskNoCrc);
@@ -48,7 +48,8 @@ void Options::save(const Values& nv)
   Preferences p;
   if (p.begin("tgsopts", false)) {
     p.putBool("batprot", v.batteryProtect);
-    p.putBool("cpu80", v.cpu80);
+    p.putUShort("cpumhz", v.cpuMhz);
+    p.remove("cpu80");
     p.putBool("wifimax", v.wifiMaxSave);
     p.putBool("wlowtx", v.wifiLowTx);
     p.putBool("fsknocrc", v.longFskNoCrc);
@@ -71,7 +72,7 @@ void Options::save(const Values& nv)
     p.end();
   }
   Log::console(PSTR("Station options saved: battery protection %s, CPU %d MHz, WiFi power saving %s, WiFi transmit power %s, long FSK packets %s, FSK Doppler %s, 1 bit CRC fix %s, LED on packets %s"),
-               v.batteryProtect ? "on" : "off", v.cpu80 ? 80 : 240, v.wifiMaxSave ? "max" : "default", v.wifiLowTx ? "11 dBm" : "19.5 dBm",
+               v.batteryProtect ? "on" : "off", (int)v.cpuMhz, v.wifiMaxSave ? "max" : "default", v.wifiLowTx ? "11 dBm" : "19.5 dBm",
                v.longFskNoCrc ? "sent without CRC error mark" : "CRC checked", v.fineFskDoppler ? "fine" : "default",
                v.crcFix1Bit ? "on" : "off", v.ledBlink ? "on" : "off");
   Log::console(PSTR("Reset commands from the TinyGS server: %s"),
@@ -108,13 +109,7 @@ void Options::apply(bool reconnected)
   if (reconnected) lastTxPower = -1000;   // a new WiFi connection: set the transmit power again
   if (!loaded) load();
   // the "lowPower" advanced parameter keeps working as before
-  bool slow = v.cpu80 || ConfigManager::getInstance().getLowPower();
-#if CONFIG_IDF_TARGET_ESP32C3
-  uint32_t fast = 160;
-#else
-  uint32_t fast = 240;
-#endif
-  uint32_t mhz = slow ? 80 : fast;
+  uint32_t mhz = ConfigManager::getInstance().getLowPower() ? 80 : validCpuMhz(v.cpuMhz);
   if (getCpuFrequencyMhz() != mhz) {
     Log::console(PSTR("CPU frequency %u MHz"), (unsigned)mhz);
     setCpuFrequencyMhz(mhz);
@@ -153,7 +148,15 @@ void Options::boost()
 }
 
 bool Options::batteryProtect() { return get().batteryProtect; }
-bool Options::cpu80()          { return get().cpu80; }
+uint16_t Options::cpuMhz()     { return get().cpuMhz; }
+uint16_t Options::validCpuMhz(int mhz)
+{
+  uint16_t m = mhz == 1 ? 80 : (mhz == 80 || mhz == 160) ? mhz : 240;
+#if CONFIG_IDF_TARGET_ESP32C3
+  if (m > 160) m = 160;
+#endif
+  return m;
+}
 bool Options::wifiMaxSave()    { return get().wifiMaxSave; }
 bool Options::wifiLowTx()      { return get().wifiLowTx; }
 bool Options::longFskNoCrc()   { return get().longFskNoCrc; }

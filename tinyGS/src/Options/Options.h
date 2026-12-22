@@ -10,7 +10,7 @@
 namespace Options {
   struct Values {
     bool  batteryProtect = true;   // low battery deep sleep (LightTracker Plus)
-    bool  cpu80 = false;           // CPU at 80 MHz instead of 240 MHz
+    uint16_t cpuMhz = 240;         // CPU clock: 80, 160 or 240 MHz (160 at most on the ESP32-C3)
     bool  wifiMaxSave = false;     // WiFi WIFI_PS_MAX_MODEM instead of the default WIFI_PS_MIN_MODEM
     bool  wifiLowTx = false;       // WiFi transmit power 11 dBm instead of 19.5 dBm (lower current peaks, weak USB supply)
     bool  longFskNoCrc = true;     // FSK packets of 65 bytes or more: a failed software CRC is not reported, as on SX127x boards
@@ -47,7 +47,8 @@ namespace Options {
   void boost();                 // at least 160 MHz, no WiFi power saving, full transmit power for a download; apply() restores the options
 
   bool batteryProtect();
-  bool cpu80();
+  uint16_t cpuMhz();
+  uint16_t validCpuMhz(int mhz);   // 80, 160 or 240 (old option files: 1 = 80 MHz, 0 = 240 MHz)
   bool wifiMaxSave();
   bool wifiLowTx();
   bool longFskNoCrc();
