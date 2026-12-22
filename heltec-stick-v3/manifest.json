@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "0540c4e",
+   "date": "2026-12-22",
+   "notes": "Day summary: Today/Yesterday buttons, 16 rows with More, 64 satellites, filtered good packets counted, fits phones.",
+   "file": "firmware.bin",
+   "size": 1812096,
+   "sha256": "4c9c16bcc3e5b3be3a52afe9e9a578a8c19c53bb3ffb1d24decc3760b25041c8"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "01b2489",
    "date": "2026-12-21",
-   "notes": "Day summary: filtered CRC errors counted, 32 rows, sorted by good packets.",
-   "file": "firmware.bin",
+   "notes": "Older version: day summary with filtered CRC errors, 32 rows.",
+   "file": "archive/fw-01b2489.bin",
    "size": 1810960,
    "sha256": "f3ee5d659110cb444f15ed0ac0e5b2a85039d2ed7d9f533b340e5969281ab658"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-c46fd58.bin",
    "size": 1804768,
    "sha256": "042f710d3b7e9c50fc7cc6e6ac03d76de3fd669e81f99ccdc25103fa6c891d8c"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "5d1b9ad",
-   "date": "2026-12-20",
-   "notes": "Older version: full WiFi transmit power while updating.",
-   "file": "archive/fw-5d1b9ad.bin",
-   "size": 1804784,
-   "sha256": "4d3e368a0a1dd4ae9d5a3659e7adb5a828d1ad7ab8f47b300bc929be88a1a36a"
   }
  ]
 }
