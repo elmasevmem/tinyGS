@@ -46,7 +46,7 @@ Bu belge, bu çatalda (fork) Claude Code ile yapılan çalışmanın özetidir. 
 
 Sürüm 2 (3485af0) ve Sürüm 3 (0e74e37) yapıldı. Kalan büyük statik alan: `rejected[8]` × 1 KB (MQTT_Client.cpp), istenirse 6'ya indirilebilir. Kozmetik `restoreAssignment` notu Sürüm 3'te düzeltildi.
 
-`builds` dalı 8315baa sürümünü taşıyor. 0e74e37 hiç kurulmadı, yerine 1fae906 geçti. Eski sürümler `heltec-stick-v3/archive/fw-<hash>.bin` içinde; en yeni 7 eski sürüm `builds.json`'da da listeli, kart "Update from GitHub" sayfasından geri kurabiliyor (66fbf69'dan itibaren). 20 Aralık'ta MQTT kopmaları ve web yavaşlığı incelendi: panel açılınca ana döngü 10–23 sn duruyor ("loop paused"), MQTT keep-alive 15 sn olduğu için bağlantı kopuyor. Test için kart bir süre 4132477'ye döndürüldü; sonra 484d4c0 ve a764571 yayınlandı. İzlenmeye devam.
+`builds` dalı e7a4e3e sürümünü taşıyor. 0e74e37 hiç kurulmadı, yerine 1fae906 geçti. Eski sürümler `heltec-stick-v3/archive/fw-<hash>.bin` içinde; en yeni 7 eski sürüm `builds.json`'da da listeli, kart "Update from GitHub" sayfasından geri kurabiliyor (66fbf69'dan itibaren). 20 Aralık'ta MQTT kopmaları ve web yavaşlığı incelendi: panel açılınca ana döngü 10–23 sn duruyor ("loop paused"), MQTT keep-alive 15 sn olduğu için bağlantı kopuyor. Test için kart bir süre 4132477'ye döndürüldü; sonra 484d4c0 ve a764571 yayınlandı. İzlenmeye devam.
 
 ## 4. Derleme ve yayın rutini (yalnız Heltec)
 
