@@ -1065,6 +1065,10 @@ uint8_t Radio::listen()
       {
         Log::consoleAsync(PSTR("Filter enabled, doesn't looks like the expected satellite packet: byte %u on should be %s, it is %s"),
                           (unsigned)filter_ini, want, got);
+        {
+          bool fBad = status.lastPacketInfo.crc_error || crcFailNotReported;
+          Stats::countFiltered(packetSat(respFrame_raw, respLenRaw, !fBad), status.lastPacketInfo.snr, fBad);
+        }
         PacketLog::add(PacketLog::FILTERED | ((status.lastPacketInfo.crc_error || crcFailNotReported) ? PacketLog::CRC_ERROR : 0) | (crcFixed ? PacketLog::CRC_FIXED : 0),
                        respFrame_raw, respLenRaw, respFrame, respLen);
         delete[] respFrame;
@@ -1102,7 +1106,7 @@ uint8_t Radio::listen()
     else
     {
       Log::consoleAsync(PSTR("Filter enabled, Error CRC filtered"));
-      Stats::countFilteredCrcError(packetSat(respFrame_raw, respLenRaw, false), status.lastPacketInfo.snr);
+      Stats::countFiltered(packetSat(respFrame_raw, respLenRaw, false), status.lastPacketInfo.snr, true);
       PacketLog::add(PacketLog::CRC_ERROR | PacketLog::FILTERED, respFrame_raw, respLenRaw, nullptr, 0);
       delete[] respFrame;
       delete[] respFrame_raw;

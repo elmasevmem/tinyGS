@@ -384,13 +384,13 @@ void Stats::update()
   if (fineUnsaved >= FINE_SAVE_EVERY) saveHist();
 }
 
-void Stats::countFilteredCrcError(const char* satellite, float snr)
+void Stats::countFiltered(const char* satellite, float snr, bool crcError)
 {
   if (!loaded) load();
   time_t now = time(NULL);
   if (!clockOk(now)) return;
   checkDay(now);
-  addToSum(satellite, snr, true);
+  addToSum(satellite, snr, crcError);
   statsDirty = true;
 }
 

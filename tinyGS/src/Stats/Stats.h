@@ -11,8 +11,9 @@ namespace Stats {
   void update();      // call from loop() while the radio is listening: samples the noise floor
   void flush();       // writes what is not in flash yet (before a deep sleep or a restart)
   void recordPacket(const char* satellite, float rssi, float snr, float freqError, size_t length, bool crcError);
-  // a CRC error dropped by the satellite filter: counted only in the day summary per satellite (Tianqi has a filter)
-  void countFilteredCrcError(const char* satellite, float snr);
+  // a packet dropped by the satellite filter (a CRC error, or another message type of the satellite): counted only
+  // in the day summary per satellite
+  void countFiltered(const char* satellite, float snr, bool crcError);
   // streams the /perf JSON through send(): noise floor and WiFi points of the last hours (5 min points up to
   // 24 h, 30 min points beyond), last packets, packets per day and the next passes
   void writeJson(void (*send)(const String&), uint32_t hours);
