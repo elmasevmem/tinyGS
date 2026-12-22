@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "e7a4e3e",
+   "date": "2026-12-22",
+   "notes": "No Keeping log line for an offered satellite with nothing left in the sky.",
+   "file": "firmware.bin",
+   "size": 1812032,
+   "sha256": "dc80f95c4bdd620645e2f3de03f25dc923964a6bc716c78b0838f5dfeec84fdc"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "8315baa",
    "date": "2026-12-22",
-   "notes": "Selection and console at the top, CPU speed 80/160/240 MHz, downloads keep 240 MHz, tables fit phones.",
-   "file": "firmware.bin",
+   "notes": "Older version: selection and console at the top, CPU speed 80/160/240 MHz.",
+   "file": "archive/fw-8315baa.bin",
    "size": 1812016,
    "sha256": "42249cce1012b386858d6fa51dcd4ff83d3994f7ed2f69d5bbb724d5b41e062f"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-3485af0.bin",
    "size": 1794816,
    "sha256": "106ebc049764f80dc492444884c6d2c7643c15d9e08e0410fc4bceee0818716f"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "ab63f02",
-   "date": "2026-12-20",
-   "notes": "Older version: WiFi renewal, brownout count, ArduinoOTA removed.",
-   "file": "archive/fw-ab63f02.bin",
-   "size": 1794720,
-   "sha256": "f1eccc3fdc1f62805a9697afd90ffd297197b87a1dede451cec8330c34ccb9e8"
   }
  ]
 }
