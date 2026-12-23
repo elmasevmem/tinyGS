@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "11e3367",
+    "date": "2026-12-23",
+    "notes": "Doppler retune waits for a packet being received; retune count per FSK pass in the console.",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "e7a4e3e",
     "date": "2026-12-22",
-    "notes": "No Keeping log line for an offered satellite with nothing left in the sky.",
-    "file": "firmware.bin"
+    "notes": "Older version: no Keeping line for an offer with nothing left in the sky.",
+    "file": "archive/fw-e7a4e3e.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-20",
     "notes": "Older version: smart selection keeps a satellite high in the sky.",
     "file": "archive/fw-1373c4d.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "3485af0",
-    "date": "2026-12-20",
-    "notes": "Older version: 9 KB less static RAM, RX queue 6.",
-    "file": "archive/fw-3485af0.bin"
   }
 ]

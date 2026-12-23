@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "11e3367",
+   "date": "2026-12-23",
+   "notes": "Doppler retune waits for a packet being received; retune count per FSK pass in the console.",
+   "file": "firmware.bin",
+   "size": 1812704,
+   "sha256": "b8421c20152869bd5da5056af42d7b4c48ee4567b88ff0ee34abaccb1c189d0e"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "e7a4e3e",
    "date": "2026-12-22",
-   "notes": "No Keeping log line for an offered satellite with nothing left in the sky.",
-   "file": "firmware.bin",
+   "notes": "Older version: no Keeping line for an offer with nothing left in the sky.",
+   "file": "archive/fw-e7a4e3e.bin",
    "size": 1812032,
    "sha256": "dc80f95c4bdd620645e2f3de03f25dc923964a6bc716c78b0838f5dfeec84fdc"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-1373c4d.bin",
    "size": 1795648,
    "sha256": "41526dd206c5a4a2ca1d4c0f6c11c3e18998d6413b5f5b2f4e3feecd21a3e38e"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "3485af0",
-   "date": "2026-12-20",
-   "notes": "Older version: 9 KB less static RAM, RX queue 6.",
-   "file": "archive/fw-3485af0.bin",
-   "size": 1794816,
-   "sha256": "106ebc049764f80dc492444884c6d2c7643c15d9e08e0410fc4bceee0818716f"
   }
  ]
 }
