@@ -223,16 +223,35 @@ int16_t RadioHal<SX1276>::startReceive()
     return radio->startReceive();
 }
 
+// SX126x: the IRQ status only latches the flags that are enabled, so the sync word (FSK) and the LoRa header are
+// added to RadioLib's default receive flags. DIO1 still fires only for a finished packet.
+static const RadioLibIrqFlags_t SX126X_RX_FLAGS = RADIOLIB_IRQ_RX_DEFAULT_FLAGS | (1UL << RADIOLIB_IRQ_SYNC_WORD_VALID);
+static const uint32_t SX126X_RX_STARTED = RADIOLIB_SX126X_IRQ_SYNC_WORD_VALID | RADIOLIB_SX126X_IRQ_HEADER_VALID;
+
 template<>
 int16_t RadioHal<SX1268>::startReceive()
 {
-    return radio->startReceive();
+    return radio->startReceive(RADIOLIB_SX126X_RX_TIMEOUT_INF, SX126X_RX_FLAGS, RADIOLIB_IRQ_RX_DEFAULT_MASK, 0);
+}
+
+template<>
+bool RadioHal<SX1268>::rxInProgress()
+{
+    uint32_t f = radio->getIrqFlags();
+    return (f & SX126X_RX_STARTED) && !(f & RADIOLIB_SX126X_IRQ_RX_DONE);
+}
+
+template<>
+bool RadioHal<SX1262>::rxInProgress()
+{
+    uint32_t f = radio->getIrqFlags();
+    return (f & SX126X_RX_STARTED) && !(f & RADIOLIB_SX126X_IRQ_RX_DONE);
 }
 
 template<>
 int16_t RadioHal<SX1262>::startReceive()
 {
-    return radio->startReceive();
+    return radio->startReceive(RADIOLIB_SX126X_RX_TIMEOUT_INF, SX126X_RX_FLAGS, RADIOLIB_IRQ_RX_DEFAULT_MASK, 0);
 }
 
 template<>

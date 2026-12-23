@@ -531,15 +531,46 @@ void Radio::tle(bool retune)
           status.tle.new_freqDoppler, status.tle.freqDoppler,
           abs(status.tle.new_freqDoppler - status.tle.freqDoppler));
 
+      // Doppler retunes of this pass, logged once at its end: how many, how many waited for a packet coming in
+      // (setFrequency() reconfigures the radio and would cut it off) and how many could not wait any longer
+      static char passSat[25] = "";
+      static uint16_t retunes = 0, waited = 0, forced = 0;
+      static uint32_t waitSince = 0;
+      // (FSK only: LoRa satellites are retuned rarely and a line for each of their passes would say little)
+      if ((status.tle.dSatEL <= 0 || strncmp(passSat, status.modeminfo.satellite, sizeof(passSat) - 1) != 0) && retunes) {
+        if (forced)
+          Log::console(PSTR("Doppler retunes for %s this pass: %u, %u waited for a packet being received (%u of them not to its end)"),
+                       passSat, (unsigned)retunes, (unsigned)waited, (unsigned)forced);
+        else
+          Log::console(PSTR("Doppler retunes for %s this pass: %u, %u waited for a packet being received"),
+                       passSat, (unsigned)retunes, (unsigned)waited);
+        retunes = waited = forced = 0;
+      }
+      strncpy(passSat, status.modeminfo.satellite, sizeof(passSat) - 1);
+      bool fsk = strcmp(status.modeminfo.modem_mode, "FSK") == 0;
+
       if (status.tle.dSatEL > 0) // oe6isp
       {
         float tol = dopplerTolerance();
         if (abs(status.tle.new_freqDoppler - status.tle.freqDoppler) > tol) {
+          // a packet is being received: retune after it, at the next check (1 s with fine FSK tracking). At most
+          // 3 s: the longest packets (255 bytes at 1200 bps) take 1.7 s, and the frequency must not drift on.
+          bool busy = retune && radioHal && radioHal->rxInProgress();
+          if (busy && !waitSince) {
+            waitSince = millis() | 1;
+            if (fsk) waited++;
+          }
+          if (busy && millis() - waitSince < 3000)
+            return;
+          if (busy && fsk) forced++;
+          waitSince = 0;
           //  status.tle.freqDoppler = status.tle.new_freqDoppler;
           status.tle.freqDoppler =
               status.tle.new_freqDoppler - tol; // OE6ISP
-          if (retune)
+          if (retune) {
+            if (fsk) retunes++;
             setFrequency();
+          }
         }
       }
     }

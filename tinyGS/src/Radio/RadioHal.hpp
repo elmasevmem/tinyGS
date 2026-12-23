@@ -35,6 +35,9 @@ public:
   virtual int16_t explicitHeader() = 0;
   virtual int16_t implicitHeader(size_t len) = 0;
   virtual int16_t setRxBoostedGainMode(bool enable) = 0;
+  // a packet is coming in right now (sync word or LoRa header seen, not finished yet): a Doppler retune would cut
+  // it off. Only the SX126x chips report it (their startReceive() enables these flags); the others say no.
+  virtual bool rxInProgress() { return false; }
 };
 
 
@@ -72,6 +75,7 @@ public:
   }
  
   int16_t startReceive();
+  bool rxInProgress() override { return false; }   // specialised for the SX126x chips in RadioHal.cpp
 
   int16_t transmit(uint8_t* data, size_t len, uint8_t addr = 0)
   {
@@ -132,5 +136,8 @@ private:
   T* radio;
 };
 
+
+template<> bool RadioHal<SX1262>::rxInProgress();
+template<> bool RadioHal<SX1268>::rxInProgress();
 
 #endif
