@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "16d355d",
+   "date": "2026-12-23",
+   "notes": "Doppler retune line written when the satellite changes, also to a LoRa satellite.",
+   "file": "firmware.bin",
+   "size": 1812768,
+   "sha256": "18495d16af80de0dae568f1ce7734a48d20521342788d570c2d649cd7d47fd0d"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "11e3367",
    "date": "2026-12-23",
-   "notes": "Doppler retune waits for a packet being received; retune count per FSK pass in the console.",
-   "file": "firmware.bin",
+   "notes": "Older version: Doppler retune waits for a packet being received.",
+   "file": "archive/fw-11e3367.bin",
    "size": 1812704,
    "sha256": "b8421c20152869bd5da5056af42d7b4c48ee4567b88ff0ee34abaccb1c189d0e"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-aaf4d36.bin",
    "size": 1795760,
    "sha256": "b5c0b4b2fc1b45c8ee64934b75f0bf248db205f2519ec6ac2cf5384efcc7ce53"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "1373c4d",
-   "date": "2026-12-20",
-   "notes": "Older version: smart selection keeps a satellite high in the sky.",
-   "file": "archive/fw-1373c4d.bin",
-   "size": 1795648,
-   "sha256": "41526dd206c5a4a2ca1d4c0f6c11c3e18998d6413b5f5b2f4e3feecd21a3e38e"
   }
  ]
 }

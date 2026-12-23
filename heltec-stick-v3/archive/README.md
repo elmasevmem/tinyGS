@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| 11e3367 | 2026-12-23 | Doppler retune waits for a packet being received; retune count per FSK pass |
 | e7a4e3e | 2026-12-22 | No Keeping log line for an offered satellite with nothing left in the sky |
 | 8315baa | 2026-12-22 | Selection and console at the top, CPU speed 80/160/240 MHz, downloads keep 240 MHz, tables fit phones |
 | 0540c4e | 2026-12-22 | Day summary: Today/Yesterday buttons, 16 rows with More, 64 satellites, filtered good packets counted |

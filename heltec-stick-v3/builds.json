@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "16d355d",
+    "date": "2026-12-23",
+    "notes": "Doppler retune line written when the satellite changes, also to a LoRa satellite.",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "11e3367",
     "date": "2026-12-23",
-    "notes": "Doppler retune waits for a packet being received; retune count per FSK pass in the console.",
-    "file": "firmware.bin"
+    "notes": "Older version: Doppler retune waits for a packet being received.",
+    "file": "archive/fw-11e3367.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-20",
     "notes": "Older version: smart selection takes up the best waiting pass.",
     "file": "archive/fw-aaf4d36.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "1373c4d",
-    "date": "2026-12-20",
-    "notes": "Older version: smart selection keeps a satellite high in the sky.",
-    "file": "archive/fw-1373c4d.bin"
   }
 ]
