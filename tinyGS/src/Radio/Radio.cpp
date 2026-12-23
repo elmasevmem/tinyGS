@@ -368,8 +368,34 @@ int16_t Radio::begin()
 
 
 
+// Doppler retunes of an FSK pass, logged once at its end: how many, how many waited for a packet coming in
+// (setFrequency() reconfigures the radio and would cut it off) and how many could not wait any longer.
+// LoRa satellites are retuned rarely and a line for each of their passes would say little.
+static char passSat[25] = "";
+static uint16_t retunes = 0, waited = 0, forced = 0;
+static uint32_t waitSince = 0;
+
+static void logRetunes()
+{
+  if (retunes) {
+    if (forced)
+      Log::console(PSTR("Doppler retunes for %s this pass: %u, %u waited for a packet being received (%u of them not to its end)"),
+                   passSat, (unsigned)retunes, (unsigned)waited, (unsigned)forced);
+    else
+      Log::console(PSTR("Doppler retunes for %s this pass: %u, %u waited for a packet being received"),
+                   passSat, (unsigned)retunes, (unsigned)waited);
+  }
+  retunes = waited = forced = 0;
+  waitSince = 0;
+}
+
 void Radio::tle(bool retune)
 {
+  // another satellite (of any mode, with or without orbit data): the last one's pass is over
+  if (strncmp(passSat, status.modeminfo.satellite, sizeof(passSat) - 1) != 0) {
+    logRetunes();
+    strncpy(passSat, status.modeminfo.satellite, sizeof(passSat) - 1);
+  }
 
   if (status.modeminfo.tle[0] != 0) {
 
@@ -531,22 +557,7 @@ void Radio::tle(bool retune)
           status.tle.new_freqDoppler, status.tle.freqDoppler,
           abs(status.tle.new_freqDoppler - status.tle.freqDoppler));
 
-      // Doppler retunes of this pass, logged once at its end: how many, how many waited for a packet coming in
-      // (setFrequency() reconfigures the radio and would cut it off) and how many could not wait any longer
-      static char passSat[25] = "";
-      static uint16_t retunes = 0, waited = 0, forced = 0;
-      static uint32_t waitSince = 0;
-      // (FSK only: LoRa satellites are retuned rarely and a line for each of their passes would say little)
-      if ((status.tle.dSatEL <= 0 || strncmp(passSat, status.modeminfo.satellite, sizeof(passSat) - 1) != 0) && retunes) {
-        if (forced)
-          Log::console(PSTR("Doppler retunes for %s this pass: %u, %u waited for a packet being received (%u of them not to its end)"),
-                       passSat, (unsigned)retunes, (unsigned)waited, (unsigned)forced);
-        else
-          Log::console(PSTR("Doppler retunes for %s this pass: %u, %u waited for a packet being received"),
-                       passSat, (unsigned)retunes, (unsigned)waited);
-        retunes = waited = forced = 0;
-      }
-      strncpy(passSat, status.modeminfo.satellite, sizeof(passSat) - 1);
+      if (status.tle.dSatEL <= 0) logRetunes();
       bool fsk = strcmp(status.modeminfo.modem_mode, "FSK") == 0;
 
       if (status.tle.dSatEL > 0) // oe6isp
