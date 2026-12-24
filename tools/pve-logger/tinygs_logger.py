@@ -27,6 +27,7 @@ import io
 import json
 import os
 import re
+import signal
 import socket
 import sys
 import threading
@@ -243,6 +244,7 @@ class Logger:
         self.store = Store(conf["DATA_DIR"])
         self.state_path = os.path.join(conf["DATA_DIR"], "state.json")
         self.seq = {"boot": None, "P": 0, "C": 0}
+        self.fresh = {"P": True, "C": True}
         self.fetch_at = 0.0                # when to fetch the station's packet log (0 = not planned)
         self.con_fetch = False             # fetch the console too (a console line was lost)
         self.last_heard = 0.0
@@ -251,6 +253,24 @@ class Logger:
                       "gaps": 0, "fetch_errors": 0}
         self.pending_rows = []             # packets heard before the CSV header is known
         self.lock = threading.Lock()
+        self.load_state()
+
+    def load_state(self):
+        """Counters and the last time the station was heard go on across restarts of the logger."""
+        try:
+            with open(self.state_path) as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            return
+        for k in self.stats:
+            if isinstance(st.get(k), int):
+                self.stats[k] = st[k]
+        if st.get("last_fetch_ok"):
+            self.stats["last_fetch_ok"] = st["last_fetch_ok"]
+        try:
+            self.last_heard = datetime.fromisoformat(st["last_heard"]).timestamp() if st.get("last_heard") else 0.0
+        except (TypeError, ValueError):
+            pass
 
     # ---- UDP ----
     def handle(self, data, addr):
@@ -289,6 +309,12 @@ class Logger:
         self.kuma(now)
 
     def check_gap(self, kind, seq, heartbeat=False):
+        if self.fresh[kind]:
+            # first record of this kind since the logger started: its number is where the station is, not a gap
+            # (what came while the logger was off is fetched at start)
+            self.fresh[kind] = False
+            self.seq[kind] = seq
+            return
         last = self.seq[kind]
         if seq > last + (0 if heartbeat else 1) and (last or seq > 1):
             missing = seq - last - (0 if heartbeat else 1)
@@ -399,6 +425,10 @@ class Logger:
         sock.bind(addr)
         log(f"listening on UDP {addr[0]}:{addr[1]}, files in {self.conf['DATA_DIR']}")
         threading.Thread(target=self.fetch_loop, daemon=True).start()
+        def stop(signum, frame):   # systemctl stop / restart: keep the counters
+            self.save_state()
+            sys.exit(0)
+        signal.signal(signal.SIGTERM, stop)
         if int(self.conf["WEB_PORT"]):
             threading.Thread(target=Web(self).serve, daemon=True).start()
         last_state = 0.0
@@ -802,7 +832,7 @@ class Web:
         o.append(f"<tr><td>Newest packet</td><td>{ago(newest)}</td></tr>")
         o.append(f"<tr><td>Last fill-in from the station</td><td>{e(str(st.get('last_fetch_ok') or 'not yet'))}"
                  f"{' &middot; <span class=bad>' + str(st['fetch_errors']) + ' failed</span>' if st.get('fetch_errors') else ''}</td></tr>")
-        o.append(f"<tr><td>Since the logger started</td><td>{st['udp_packets']} packets over UDP, {st['filled_packets']} filled in "
+        o.append(f"<tr><td>Totals</td><td>{st['udp_packets']} packets over UDP, {st['filled_packets']} filled in "
                  f"from the station, {st['gaps']} gaps</td></tr>")
         o.append(f"<tr><td>Stored</td><td>{len(days)} days ({e(days[0]) if days else '-'} &ndash; {e(days[-1]) if days else '-'}), "
                  f"{size / 1048576:.1f} MB</td></tr></table></div>")
