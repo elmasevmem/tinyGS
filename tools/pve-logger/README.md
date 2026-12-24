@@ -108,7 +108,7 @@ Tarayıcıda `http://<LXC IP>:8080/` aç.
 ## Güncelleme
 
 Otomatik: saatte bir GitHub'daki `tinygs_logger.py` ile karşılaştırılır; değişmişse indirilir, derlenip denenir,
-servis yeniden başlatılır. Servis yeni sürümle ayağa kalkmazsa eski sürüm geri konur. Sayfadaki
+servis yeniden başlatılır. Bir dakika içinde servis ayağa kalkmaz ya da sayfaları (özet, görüntüleme, indirme) 200 dönmezse eski sürüm geri konur. Sayfadaki
 "Logger script" satırı çalışan sürümü ve kurulma saatini gösterir.
 
 Bir kez kurulum (container içinde):
