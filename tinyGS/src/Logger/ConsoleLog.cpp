@@ -297,7 +297,7 @@ void ConsoleLog::setUdpSink(void (*fn)(const char*, size_t)) { udpSink = fn; }
 
 void ConsoleLog::sendNew(void (*fn)(const char*, size_t))
 {
-  char buf[256];
+  char buf[1024];   // a console line can be up to 1 KB; on the loop task's stack
   for (int i = 0; i < 64; i++) {   // at most 64 lines per call; the rest at the next one
     size_t len = 0;
     bool got = false;
