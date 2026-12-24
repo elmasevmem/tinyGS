@@ -177,12 +177,13 @@ function pf2(n){return ('0'+n).slice(-2);}
 function pfT(t,dt){var d=new Date(t*1000);var s=pf2(d.getHours())+':'+pf2(d.getMinutes());return dt?pf2(d.getDate())+'.'+pf2(d.getMonth()+1)+' '+s:s;}
 function pfDur(s){s=Math.max(0,Math.round(s/60));var h=Math.floor(s/60),m=s%60;return (h?h+'h ':'')+m+'m';}
 function pfEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function pfNb(){var nb=(pf.d&&pf.d.nb)||[];if(!nb.length)return '';var s='<div style="margin-top:4px"><b>By band (up to 24 h):</b> ';for(var i=0;i<nb.length;i++){var b=nb[i];s+=(i?' &middot; ':'')+pfEsc(b[0])+' <b>'+(b[1]/10).toFixed(1)+'</b> dBm <span style="color:#666">(min '+(b[2]/10).toFixed(1)+', '+b[4]+'x)</span>';}return s+'</div>';}
 function pfNoise(){
  var el=document.getElementById('pfsvg');if(!el||!pf.d)return;
  var bs=document.querySelectorAll('#pfbtn button');for(var b=0;b<bs.length;b++){bs[b].style.opacity=bs[b].getAttribute('data-r')==pf.r?'1':'0.5';}
  var all=pf.d.noise,now=all.length?all[all.length-1][0]:0,h=parseInt(pf.r),p=all.filter(function(x){return x[0]>=now-h*3600&&x[1]!=0;});
  var W=600,H=240,L=58,R=20,T=22,B=40,pw=W-L-R,ph=H-T-B;
- if(!p.length){el.innerHTML='<text x="300" y="120" text-anchor="middle" fill="#666">No noise floor data yet</text>';document.getElementById('pfnsum').innerHTML='';return;}
+ if(!p.length){el.innerHTML='<text x="300" y="120" text-anchor="middle" fill="#666">No noise floor data yet</text>';document.getElementById('pfnsum').innerHTML=pfNb();return;}
  var mn=1e9,mx=-1e9,sum=0;for(var i=0;i<p.length;i++){var v=p[i][1]/10;mn=Math.min(mn,v);mx=Math.max(mx,v);sum+=v;}
  var lo=Math.floor((mn-1)/5)*5,hi=Math.ceil((mx+1)/5)*5;if(hi-lo<10){lo-=5;hi+=5;}
  var o='<rect x="'+L+'" y="'+T+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#ccc"/>';
@@ -194,7 +195,7 @@ function pfNoise(){
  var d='';for(var j=0;j<p.length;j++){var x2=L+(p[j][0]-t0)/(t1-t0)*pw,y2=T+ph-(p[j][1]/10-lo)/(hi-lo)*ph;d+=((j==0||p[j][0]-p[j-1][0]>gap)?'M':'L')+x2.toFixed(1)+' '+y2.toFixed(1);}
  o+='<path d="'+d+'" fill="none" stroke="#2a7d2e" stroke-width="2"/>';
  el.innerHTML=o;
- document.getElementById('pfnsum').innerHTML='Average <b>'+(sum/p.length).toFixed(1)+' dBm</b>, lowest '+mn.toFixed(1)+', highest '+mx.toFixed(1)+' dBm. Lower is better: a rise means local interference.';}
+ document.getElementById('pfnsum').innerHTML='Average <b>'+(sum/p.length).toFixed(1)+' dBm</b>, lowest '+mn.toFixed(1)+', highest '+mx.toFixed(1)+' dBm. Lower is better: a rise means local interference.'+pfNb();}
 function pfTables(){
  var d=pf.d;if(!d)return;
  var days=d.days,today=days.length?days[days.length-1]:null,nowD=new Date(),ymd=nowD.getFullYear()*10000+(nowD.getMonth()+1)*100+nowD.getDate();

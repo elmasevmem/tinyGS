@@ -793,8 +793,10 @@ static void sendDownloadChunk(const String& c)
   if (radio.isReady())
     radio.listen();
   MQTT_Client& mqtt = MQTT_Client::getInstance();
-  if (mqtt.connected())
+  if (mqtt.connected()) {
     mqtt.PubSubClient::loop();
+    mqtt.processRxQueue();
+  }
 }
 
 // The dashboard scripts as one file. The dashboard asks for it with ?v=<firmware version>, so the browser keeps it
@@ -1047,7 +1049,18 @@ void ConfigManager::handleOptions()
       s += String(status.modeminfo.freqOffset, 0) + F(" Hz; sent by the server since the start: ") + (known ? String(srv, 0) + " Hz" : String("none"));
     }
     s += F("); when this is on, <input class='mi' style='width:5em !important' type='number' name='foffhz' min='-20000' max='20000' value='");
-    s += String(o.foffHz) + F("'> Hz is used instead. Find it by comparing LoRa packets with other stations: (frequency error + Doppler) should match theirs. Applied from the next satellite assignment.</div>");
+    s += String(o.foffHz) + F("'> Hz is used instead. Find it by comparing LoRa packets with other stations: (frequency error + Doppler) should match theirs. Applied from the next satellite assignment.");
+    {
+      int estHz = 0, estSats = 0;
+      if (Stats::freqOffsetHint(estHz, estSats)) {
+        s += String(F("<br>Estimated from non-Tianqi LoRa packets since boot (one vote per satellite): ~<b>")) +
+             (estHz > 0 ? "+" : "") + String(estHz) + F(" Hz</b> (") + String(estSats) +
+             (estSats == 1 ? F(" satellite") : F(" satellites")) + (estSats < 3 ? F("; wait for 3+") : F("")) + F(").");
+      } else {
+        s += F("<br>Estimated from non-Tianqi LoRa packets since boot: waiting for data.");
+      }
+    }
+    s += F("</div>");
   }
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
   s += "<div class='opt' style='margin-top:14px;'><b>Back up the options</b><div class='h' style='margin-left:0'>Save them to a file, and load that file after a reset of the board or on another station. Only the options on this page; the WiFi and TinyGS settings are not included.</div>"

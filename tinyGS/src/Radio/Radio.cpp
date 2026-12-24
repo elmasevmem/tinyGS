@@ -1124,6 +1124,15 @@ uint8_t Radio::listen()
     bool crcBad = status.lastPacketInfo.crc_error || crcFailNotReported;   // the station's own result
     Stats::recordPacket(packetSat(respFrame_raw, respLenRaw, !crcBad), status.lastPacketInfo.rssi, status.lastPacketInfo.snr,
                         status.lastPacketInfo.frequencyerror, respLen, crcBad);
+    if (!crcBad && strcmp(status.modeminfolastpckt.modem_mode, "LoRa") == 0 &&
+        status.modeminfolastpckt.tle[0] != 0 &&
+        strncmp(status.modeminfolastpckt.satellite, "Tianqi", 6) != 0)
+    {
+      // RadioLib SX126x reports frequency_error = tuned - received; compensate Doppler difference from tuning time
+      float implied = status.modeminfolastpckt.freqOffset -
+                      (status.lastPacketInfo.frequencyerror + (status.tle.dopplerCalc - status.lastPacketInfo.freqDoppler));
+      Stats::recordFreqSample(status.modeminfolastpckt.satellite, implied);
+    }
     PacketLog::add((crcBad ? PacketLog::CRC_ERROR : 0) | (crcFixed ? PacketLog::CRC_FIXED : 0), respFrame_raw, respLenRaw, respFrame, respLen);
     MQTT_Client::getInstance().queueRx(base64::encode(respFrame, respLen), noisyInterrupt, base64::encode(respFrame_raw, respLenRaw));
     if (!crcBad)

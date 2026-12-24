@@ -325,6 +325,79 @@ namespace {
     }
     return o + "\"";
   }
+  // ---- per-band noise floor (up to 24 h, RAM only, ~0.4 KB): separates LoRa bandwidths and FSK so switching
+  // satellites does not hide interference changes behind the ~6 dB steps between bandwidths ----
+  const size_t NB_COUNT = 5;
+  const size_t NB_HOURS = 24;
+  const char* const NB_NAMES[NB_COUNT] = { "LoRa \xE2\x89\xA4" "62.5 kHz", "LoRa 125 kHz", "LoRa 250 kHz", "LoRa 500 kHz", "FSK" };
+  int16_t  nbVal[NB_COUNT][NB_HOURS] = {};     // 0 = empty, else average dBm x10 of that hour
+  uint8_t  nbCnt[NB_COUNT][NB_HOURS] = {};     // sample count of that hour (capped at 255)
+  int32_t  nbCurSum[NB_COUNT] = {};            // current hour accumulator (dBm x10)
+  uint16_t nbCurCnt[NB_COUNT] = {};
+  uint32_t nbCurHour = 0;
+
+  int noiseBand()
+  {
+    if (!status.radio_ready || status.modeminfo.frequency <= 0) return -1;
+    if (strcmp(status.modeminfo.modem_mode, "LoRa") != 0) return 4;
+    float bw = status.modeminfo.bw;
+    if (bw <= 65.0f) return 0;
+    if (bw <= 150.0f) return 1;
+    if (bw <= 300.0f) return 2;
+    return 3;
+  }
+
+  void rollNoiseHour(uint32_t hr)
+  {
+    if (nbCurHour == 0) { nbCurHour = hr; return; }
+    if (hr <= nbCurHour) return;
+    size_t oldSlot = nbCurHour % NB_HOURS;
+    for (size_t b = 0; b < NB_COUNT; b++) {
+      if (nbCurCnt[b]) {
+        nbVal[b][oldSlot] = (int16_t)lroundf((float)nbCurSum[b] / nbCurCnt[b]);
+        nbCnt[b][oldSlot] = nbCurCnt[b] > 255 ? 255 : (uint8_t)nbCurCnt[b];
+      } else {
+        nbVal[b][oldSlot] = 0;
+        nbCnt[b][oldSlot] = 0;
+      }
+      nbCurSum[b] = 0;
+      nbCurCnt[b] = 0;
+    }
+    uint32_t step = hr - nbCurHour;
+    if (step >= NB_HOURS) {
+      memset(nbVal, 0, sizeof(nbVal));
+      memset(nbCnt, 0, sizeof(nbCnt));
+    } else {
+      for (uint32_t k = 1; k <= step; k++) {
+        size_t s = (nbCurHour + k) % NB_HOURS;
+        for (size_t b = 0; b < NB_COUNT; b++) { nbVal[b][s] = 0; nbCnt[b][s] = 0; }
+      }
+    }
+    nbCurHour = hr;
+  }
+
+  void sampleNoiseBand(float rssi, time_t now)
+  {
+    int b = noiseBand();
+    if (b < 0 || !clockOk(now)) return;
+    rollNoiseHour((uint32_t)now / 3600);
+    nbCurSum[b] += lroundf(rssi * 10);
+    if (nbCurCnt[b] < 0xFFFF) nbCurCnt[b]++;
+  }
+
+  // ---- implied station frequency offset from good non-Tianqi LoRa packets (RAM only, ~0.3 KB): one vote per
+  // satellite so a chatty satellite with its own TX offset does not dominate the median ----
+  const size_t FOFF_MAX = 24;
+  struct FoffSat { uint32_t hash; int32_t sum; uint16_t n; };
+  FoffSat foffSats[FOFF_MAX] = {};
+  uint8_t foffNext = 0;
+
+  uint32_t fnvSat(const char* s)
+  {
+    uint32_t h = 2166136261u;
+    for (; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;
+    return h | 1;   // 0 marks an empty slot
+  }
 }
 
 void Stats::flush()
@@ -348,13 +421,13 @@ void Stats::update()
   } else {
     wLost = true;
   }
+  time_t now = time(NULL);
   if (status.radio_ready) {
     Radio::getInstance().currentRssi();
     float rssi = status.modeminfo.currentRssi;
-    if (rssi >= -160 && rssi <= 0) { nSum += rssi; nCnt++; }   // else not a valid reading
+    if (rssi >= -160 && rssi <= 0) { nSum += rssi; nCnt++; sampleNoiseBand(rssi, now); }   // else not a valid reading
   }
 
-  time_t now = time(NULL);
   if (!clockOk(now)) return;
   checkDay(now);
   if (lastPointT != 0 && (uint32_t)now < lastPointT) {
@@ -469,6 +542,42 @@ namespace {
   }
 }
 
+void Stats::recordFreqSample(const char* satellite, float impliedOffsetHz)
+{
+  if (!satellite || !satellite[0] || strncmp(satellite, "Tianqi", 6) == 0) return;
+  if (!isfinite(impliedOffsetHz) || fabsf(impliedOffsetHz) > 5000.0f) return;   // ignore satellite TX outliers
+  uint32_t h = fnvSat(satellite);
+  int32_t v = lroundf(impliedOffsetHz);
+  for (size_t i = 0; i < FOFF_MAX; i++) {
+    if (foffSats[i].hash == h) {
+      if (foffSats[i].n >= 500) { foffSats[i].sum /= 2; foffSats[i].n /= 2; }
+      foffSats[i].sum += v;
+      foffSats[i].n++;
+      return;
+    }
+  }
+  foffSats[foffNext] = { h, v, 1 };
+  foffNext = (foffNext + 1) % FOFF_MAX;
+}
+
+bool Stats::freqOffsetHint(int& offsetHz, int& satellites)
+{
+  int vals[FOFF_MAX];
+  int n = 0;
+  for (size_t i = 0; i < FOFF_MAX; i++) {
+    if (foffSats[i].hash && foffSats[i].n) {
+      int v = (int)lroundf((float)foffSats[i].sum / foffSats[i].n);
+      int j = n++;
+      while (j > 0 && vals[j - 1] > v) { vals[j] = vals[j - 1]; j--; }
+      vals[j] = v;
+    }
+  }
+  satellites = n;
+  if (!n) return false;
+  offsetHz = (n & 1) ? vals[n / 2] : (vals[n / 2 - 1] + vals[n / 2]) / 2;
+  return true;
+}
+
 void Stats::writeJson(void (*send)(const String&), uint32_t hours)
 {
   if (!loaded) load();
@@ -485,6 +594,35 @@ void Stats::writeJson(void (*send)(const String&), uint32_t hours)
     first = false;
     c += "[" + String(p.t) + "," + String(p.dbm10) + "," + String(p.wAvg) + "," + String(p.wMin) + "]";
     if (c.length() > 1000) { send(c); c = ""; }
+  }
+  c += "],\"nb\":[";
+  {
+    if (clockOk(now)) rollNoiseHour((uint32_t)now / 3600);
+    bool nbFirst = true;
+    for (size_t b = 0; b < NB_COUNT; b++) {
+      int16_t vals[NB_HOURS];
+      size_t nv = 0;
+      uint32_t tot = 0;
+      int16_t mn = 32767, mx = -32768;
+      size_t curSlot = nbCurHour ? (nbCurHour % NB_HOURS) : NB_HOURS;
+      auto addVal = [&](int16_t v, uint32_t cnt) {
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+        tot += cnt;
+        size_t j = nv++;
+        while (j > 0 && vals[j - 1] > v) { vals[j] = vals[j - 1]; j--; }
+        vals[j] = v;
+      };
+      for (size_t h = 0; h < NB_HOURS; h++)
+        if (h != curSlot && nbCnt[b][h] && nbVal[b][h] != 0)
+          addVal(nbVal[b][h], nbCnt[b][h]);
+      if (nbCurCnt[b])
+        addVal((int16_t)lroundf((float)nbCurSum[b] / nbCurCnt[b]), nbCurCnt[b]);
+      if (!nv) continue;
+      int16_t med = (nv & 1) ? vals[nv / 2] : (int16_t)((vals[nv / 2 - 1] + vals[nv / 2]) / 2);
+      c += String(nbFirst ? "" : ",") + "[" + jsonStr(NB_NAMES[b]) + "," + String(med) + "," + String(mn) + "," + String(mx) + "," + String(tot) + "]";
+      nbFirst = false;
+    }
   }
   c += "],\"pk\":[";
   for (size_t i = 0; i < pktCount; i++) {   // newest first

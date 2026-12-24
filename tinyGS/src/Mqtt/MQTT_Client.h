@@ -98,6 +98,7 @@ public:
   void sendWeblogin ();
   void scheduleRestart () { scheduledRestart = true; };
   void disconnectFor(const char* reason);
+  void processRxQueue();
   // dashboard: connection drops since the start (closing it for a download is not counted)
   uint16_t dropCount() const { return drops; }
   uint32_t lastDropTime() const { return lastDropAt; }   // epoch, 0 = clock not set then
@@ -123,7 +124,6 @@ private:
   void remoteSatFilter(char* payload, size_t payload_len);
   void remoteGoToSleep(char* payload, size_t payload_len);
   void remoteGoToSiesta(char* payload, size_t payload_len);
-  void processRxQueue();
   void sendRxFromQueue(const RxPacketMessage& msg);  // Envía paquete desde la cola
 
   int  voltage();
