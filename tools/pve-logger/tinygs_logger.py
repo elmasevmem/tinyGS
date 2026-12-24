@@ -32,6 +32,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import html
 import tempfile
@@ -540,6 +541,123 @@ a.z{background:#2a7d2e}.bad{color:#c62828}.ok{color:#2a7d2e}.m{color:#666;font-s
 pre{white-space:pre-wrap;font-size:.78em;max-height:22em;overflow:auto;background:#111;color:#ddd;padding:8px;border-radius:6px}
 @media(prefers-color-scheme:dark){body{background:#1b1b1b;color:#ddd}.c{background:#262626}td,th{border-color:#333}.k td:first-child,.m{color:#999}}"""
 
+VIEW_HTML = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TinyGS packets</title><style>
+body{font-family:system-ui,sans-serif;margin:0;padding:10px;background:#f4f4f4;color:#222;font-size:14px}
+a{color:#1d6fb8}.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+select,input,button{font:inherit;padding:4px 6px;border:1px solid #bbb;border-radius:5px;background:#fff;color:inherit}
+button.on{background:#1d6fb8;color:#fff;border-color:#1d6fb8}
+.wrap{overflow-x:auto;background:#fff;border-radius:8px;box-shadow:0 1px 3px #0002}
+table{border-collapse:collapse;width:100%;font-size:.85em}th,td{padding:3px 6px;border-bottom:1px solid #eee;white-space:nowrap;text-align:right}
+th{position:sticky;top:0;background:#e9eef3;cursor:pointer;user-select:none}th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){text-align:left}
+tr.r:hover{background:#eef5ff;cursor:pointer}.bad{color:#c62828}.ok{color:#2a7d2e}.fl{color:#b26a00}.m{color:#666;font-size:.85em}
+td.hex{white-space:normal;word-break:break-all;text-align:left;font-family:monospace;font-size:.95em;background:#fafafa}
+@media(prefers-color-scheme:dark){body{background:#1b1b1b;color:#ddd}select,input,button{background:#2a2a2a;border-color:#444}
+.wrap{background:#262626}th{background:#333}td,th{border-color:#333}tr.r:hover{background:#2f3a46}td.hex{background:#1f1f1f}.m{color:#999}}
+</style></head><body>
+<div class="bar"><a href="/">&larr; Summary</a> <b>Packets</b> <span id="rng"></span></div>
+<div class="bar">
+<select id="sat"></select>
+<select id="st"><option value="">all</option><option value="good">good CRC</option><option value="crc">CRC error</option><option value="filt">filtered</option><option value="notsent">not sent</option></select>
+<select id="md"><option value="">LoRa + FSK</option><option>LoRa</option><option>FSK</option></select>
+<input id="q" placeholder="search (name, hex)" size="16">
+<button id="csv">CSV of this view</button>
+</div>
+<div class="bar m" id="sum">Loading&hellip;</div>
+<div class="wrap"><table><thead><tr id="hd"></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="bar" id="pg"></div>
+<script>
+var RANGES=[["1h","1 h"],["8h","8 h"],["today","Today"],["yesterday","Yesterday"],["7d","7 days"],["30d","30 days"],["all","All"]];
+var P=new URLSearchParams(location.search),R=P.get('r')||'today',COLS=[],ROWS=[],VIEW=[],sortK='t',sortD=-1,page=0,PER=200,open=-1;
+var SHOW=[["t","Time"],["satellite","Satellite"],["mode","Mode"],["frequency_mhz","MHz"],["rssi_dbm","RSSI"],["snr_db","SNR"],
+["frequency_error_hz","FE"],["doppler_hz","Doppler"],["st","Status"],["raw_bytes","Bytes"],["elevation_deg","El"],["azimuth_deg","Az"],["distance_km","km"]];
+var NUM={frequency_mhz:1,rssi_dbm:1,snr_db:1,frequency_error_hz:1,doppler_hz:1,raw_bytes:1,elevation_deg:1,azimuth_deg:1,distance_km:1};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function rngBar(){var h='';RANGES.forEach(function(x){h+='<button class="'+(x[0]==R?'on':'')+'" onclick="go(\''+x[0]+'\')">'+x[1]+'</button> ';});document.getElementById('rng').innerHTML=h;}
+function go(r){P.set('r',r);location.search=P.toString();}
+function pad(n){return ('0'+n).slice(-2);}
+function loc(t){var d=new Date(t);return isNaN(d)?t:pad(d.getDate())+'.'+pad(d.getMonth()+1)+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());}
+function status(o){if(o.crc_error=='1')return 'crc';if(o.filtered=='1')return 'filt';if(o.sent_to_tinygs=='0')return 'notsent';return 'good';}
+fetch('/packets.json?r='+R).then(function(r){return r.json();}).then(function(d){
+ COLS=d.cols;ROWS=d.rows.map(function(a){var o={};for(var i=0;i<COLS.length;i++)o[COLS[i]]=a[i]||'';o.t=o.time_utc;o.st=status(o);return o;});
+ var c={},tq=0;ROWS.forEach(function(o){c[o.satellite]=(c[o.satellite]||0)+1;if(o.satellite.indexOf('Tianqi')==0)tq++;});
+ var names=Object.keys(c).sort(function(a,b){return c[b]-c[a]||a.localeCompare(b);});
+ var h='<option value="">all satellites ('+ROWS.length+')</option>';if(tq)h+='<option value="Tianqi*">Tianqi, all ('+tq+')</option>';
+ names.forEach(function(n){h+='<option value="'+esc(n)+'">'+esc(n)+' ('+c[n]+')</option>';});
+ var s=document.getElementById('sat');s.innerHTML=h;if(P.get('sat'))s.value=P.get('sat');
+ apply();}).catch(function(e){document.getElementById('sum').textContent='Could not load: '+e;});
+function apply(){
+ var sat=document.getElementById('sat').value,st=document.getElementById('st').value,md=document.getElementById('md').value,q=document.getElementById('q').value.trim().toUpperCase();
+ VIEW=ROWS.filter(function(o){
+  if(sat=='Tianqi*'){if(o.satellite.indexOf('Tianqi')!=0)return false;}else if(sat&&o.satellite!=sat)return false;
+  if(st&&o.st!=st)return false;if(md&&o.mode!=md)return false;
+  if(q&&o.satellite.toUpperCase().indexOf(q)<0&&o.raw_hex.indexOf(q)<0&&o.data_hex.indexOf(q)<0)return false;return true;});
+ VIEW.sort(function(a,b){var x=a[sortK],y=b[sortK];if(NUM[sortK]){x=parseFloat(x);y=parseFloat(y);if(isNaN(x))x=-1e9;if(isNaN(y))y=-1e9;}return (x<y?-1:x>y?1:0)*sortD;});
+ var n={good:0,crc:0,filt:0,notsent:0},snr=[];VIEW.forEach(function(o){n[o.st]++;if(o.st!='crc'&&o.snr_db!=='')snr.push(parseFloat(o.snr_db));});
+ snr.sort(function(a,b){return a-b;});
+ document.getElementById('sum').innerHTML=VIEW.length+' packets: <span class="ok">'+n.good+' good</span>, <span class="bad">'+n.crc+' CRC errors</span>, <span class="fl">'+n.filt+' filtered</span>'+(n.notsent?', '+n.notsent+' not sent':'')+
+  (snr.length?' &middot; SNR median '+snr[snr.length>>1].toFixed(1)+', best '+snr[snr.length-1].toFixed(1):'')+' &middot; click a row for its bytes';
+ page=0;open=-1;draw();}
+function draw(){
+ var h='';SHOW.forEach(function(c){h+='<th onclick="srt(\''+c[0]+'\')">'+c[1]+(sortK==c[0]?(sortD<0?' &darr;':' &uarr;'):'')+'</th>';});document.getElementById('hd').innerHTML=h;
+ var b='',a=page*PER,e=Math.min(VIEW.length,a+PER);
+ for(var i=a;i<e;i++){var o=VIEW[i];b+='<tr class="r" onclick="tog('+i+')">';
+  SHOW.forEach(function(c){var v=o[c[0]];if(c[0]=='t')v=loc(v);else if(c[0]=='st')v='<span class="'+(o.st=='crc'?'bad':o.st=='filt'?'fl':'ok')+'">'+(o.st=='crc'?'CRC':o.st=='filt'?'filtered':o.st=='notsent'?'not sent':'ok')+'</span>';else v=esc(v);b+='<td>'+v+'</td>';});
+  b+='</tr>';
+  if(i==open){var d='<b>raw</b> '+esc(o.raw_hex);if(o.data_hex)d+='<br><b>data</b> '+esc(o.data_hex);
+   d+='<br><span class="m">'+COLS.filter(function(k){return k.indexOf('_hex')<0;}).map(function(k){return esc(k)+'='+esc(o[k]);}).join(' &middot; ')+'</span>';
+   b+='<tr><td class="hex" colspan="'+SHOW.length+'">'+d+'</td></tr>';}}
+ document.getElementById('tb').innerHTML=b||'<tr><td colspan="'+SHOW.length+'" style="text-align:center">No packets</td></tr>';
+ var pages=Math.ceil(VIEW.length/PER),p='';if(pages>1){p+='Page ';for(var k=0;k<pages;k++)p+='<button class="'+(k==page?'on':'')+'" onclick="pg('+k+')">'+(k+1)+'</button> ';}
+ document.getElementById('pg').innerHTML=p;}
+function srt(k){if(sortK==k)sortD=-sortD;else{sortK=k;sortD=(k=='t'||NUM[k])?-1:1;}apply();}
+function tog(i){open=open==i?-1:i;draw();}
+function pg(k){page=k;open=-1;draw();scrollTo(0,0);}
+['sat','st','md'].forEach(function(id){document.getElementById(id).onchange=apply;});
+var qt;document.getElementById('q').oninput=function(){clearTimeout(qt);qt=setTimeout(apply,250);};
+document.getElementById('csv').onclick=function(){
+ var lines=[COLS.join(',')];VIEW.forEach(function(o){lines.push(COLS.map(function(k){return o[k];}).join(','));});
+ var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv'}));a.download='tinygs-packets-view.csv';a.click();};
+rngBar();
+</script></body></html>
+"""
+
+VIEWC_HTML = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TinyGS console</title><style>
+body{font-family:system-ui,sans-serif;margin:0;padding:10px;background:#f4f4f4;color:#222;font-size:14px}
+a{color:#1d6fb8}.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+input,button,select{font:inherit;padding:4px 6px;border:1px solid #bbb;border-radius:5px;background:#fff;color:inherit}
+button.on{background:#1d6fb8;color:#fff;border-color:#1d6fb8}.m{color:#666;font-size:.85em}
+pre{white-space:pre-wrap;word-break:break-word;font-size:.8em;background:#111;color:#ddd;padding:8px;border-radius:6px;margin:0}
+mark{background:#806600;color:#fff}.e{color:#ff7b72}.p{color:#7ee787}
+@media(prefers-color-scheme:dark){body{background:#1b1b1b;color:#ddd}input,button,select{background:#2a2a2a;border-color:#444}.m{color:#999}}
+</style></head><body>
+<div class="bar"><a href="/">&larr; Summary</a> <b>Console</b> <span id="rng"></span></div>
+<div class="bar"><input id="q" placeholder="search, e.g. Doppler retunes" size="28">
+<select id="k"><option value="">all lines</option><option value="PKT">packets (PKT)</option><option value="err">errors, failed, lost</option><option value="sel">satellite selection</option><option value="mqtt">MQTT, WiFi</option></select>
+<label><input type="checkbox" id="rev"> newest first</label></div>
+<div class="bar m" id="sum">Loading&hellip;</div><pre id="out"></pre>
+<script>
+var RANGES=[["1h","1 h"],["8h","8 h"],["today","Today"],["yesterday","Yesterday"],["7d","7 days"],["30d","30 days"],["all","All"]];
+var P=new URLSearchParams(location.search),R=P.get('r')||'today',L=[];
+var KIND={PKT:/ PKT /,err:/error|fail|lost|Brownout|restart/i,sel:/Switching|Keeping|Leaving|Taking up|Listen/,mqtt:/MQTT|WiFi/};
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+var h='';RANGES.forEach(function(x){h+='<button class="'+(x[0]==R?'on':'')+'" onclick="P.set(\'r\',\''+x[0]+'\');location.search=P.toString()">'+x[1]+'</button> ';});
+document.getElementById('rng').innerHTML=h;
+fetch('/console.txt?r='+R).then(function(r){return r.text();}).then(function(t){L=t.split('\n').filter(function(l){return l&&l.indexOf('Generated OTP')<0;});apply();});
+function apply(){
+ var q=document.getElementById('q').value.trim(),k=KIND[document.getElementById('k').value],ql=q.toLowerCase();
+ var v=L.filter(function(l){return (!k||k.test(l))&&(!q||l.toLowerCase().indexOf(ql)>=0);});
+ if(document.getElementById('rev').checked)v=v.slice().reverse();
+ var shown=v.slice(0,5000),re=q?new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'):null;
+ document.getElementById('sum').textContent=v.length+' of '+L.length+' lines'+(v.length>5000?' (first 5000 shown; narrow the search)':'');
+ document.getElementById('out').innerHTML=shown.map(function(l){var s=esc(l);if(re)s=s.replace(re,function(m){return '<mark>'+m+'</mark>';});
+  return / PKT .*CRC error|error|failed/i.test(l)?'<span class="e">'+s+'</span>':/ PKT .*CRC ok/.test(l)?'<span class="p">'+s+'</span>':s;}).join('\n');}
+var t;document.getElementById('q').oninput=function(){clearTimeout(t);t=setTimeout(apply,250);};
+document.getElementById('k').onchange=apply;document.getElementById('rev').onchange=apply;
+</script></body></html>
+"""
+
 
 class Web:
     def __init__(self, logger):
@@ -576,13 +694,42 @@ class Web:
         u = urlparse(h.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         rng = q.get("r", "today")
-        if u.path == "/":
+        if u.path in ("/view", "/viewc"):
+            b = (VIEW_HTML if u.path == "/view" else VIEWC_HTML).encode()
+            h.send_response(200)
+            h.send_header("Content-Type", "text/html; charset=utf-8")
+            h.send_header("Content-Length", str(len(b)))
+            h.end_headers()
+            h.wfile.write(b)
+        elif u.path == "/packets.json" and range_bounds(rng):
+            self.packets_json(h, rng)
+        elif u.path == "/":
             self.page(h, q.get("day", "today"))
         elif u.path in ("/packets.csv", "/console.txt", "/both.zip") and range_bounds(rng):
             self.download(h, u.path, rng)
         else:
             h.send_response(404)
             h.end_headers()
+
+    def packets_json(self, h, rng):
+        """{"cols": [...], "rows": [[...], ...]} for the viewer page."""
+        start, end = range_bounds(rng)
+        lines = packet_lines(self.dir, start, end)
+        header = next(lines, None)
+        h.send_response(200)
+        h.send_header("Content-Type", "application/json")
+        h.send_header("Cache-Control", "no-store")
+        h.end_headers()
+        cols = header.split(",") if header else []
+        h.wfile.write(('{"cols":' + json.dumps(cols) + ',"rows":[').encode())
+        first, buf = True, []
+        for row in csv.reader(lines):
+            buf.append(("" if first else ",") + json.dumps(row))
+            first = False
+            if len(buf) >= 500:
+                h.wfile.write("".join(buf).encode())
+                buf = []
+        h.wfile.write(("".join(buf) + "]}").encode())
 
     def download(self, h, path, rng):
         start, end = range_bounds(rng)
@@ -661,9 +808,12 @@ class Web:
                  f"{size / 1048576:.1f} MB</td></tr></table></div>")
 
         o.append("<div class='c'><h2>Download</h2><table><tr><th></th>" + "".join(f"<th>{e(l)}</th>" for _, l in RANGES) + "</tr>")
+        o.append("<tr><td><b>View</b></td>" + "".join(f"<td><a class='b' style='background:#6a4fb3' href='/view?r={k}'>Pkts</a>"
+                                                       f"<a class='b' style='background:#555' href='/viewc?r={k}'>Con</a></td>" for k, _ in RANGES) + "</tr>")
         for path, label, cls in (("/both.zip", "Both (zip)", "b z"), ("/packets.csv", "Packets", "b"), ("/console.txt", "Console", "b")):
             o.append(f"<tr><td>{label}</td>" + "".join(f"<td><a class='{cls}' href='{path}?r={k}'>&darr;</a></td>" for k, _ in RANGES) + "</tr>")
-        o.append("</table><div class='m'>Both (zip): the packets and the console of the same time, in one file to send.</div></div>")
+        o.append("</table><div class='m'>View: the packets (filter by satellite, status, mode; sort by any column; tap a row for its "
+                 "bytes) or the console (search) in the browser. Both (zip): the packets and the console of the same time, in one file to send.</div></div>")
 
         other = "today" if which == "yesterday" else "yesterday"
         o.append(f"<div class='c'><h2>{'Yesterday' if which == 'yesterday' else 'Today'}: {sum(tot.values())} packets, "
@@ -673,7 +823,8 @@ class Web:
         o.append("<table><tr><th>Satellite</th><th>Good</th><th>CRC</th><th>Filt.</th><th>Best SNR</th><th>Max el</th><th>Last</th></tr>")
         for name, s in sorted(sats.items(), key=lambda x: (-x[1]["good"], -x[1]["crc"], x[0])):
             last = utc_to_local(s["last"])
-            o.append(f"<tr><td>{e(name)}</td><td>{s['good']}</td><td>{s['crc'] or ''}</td><td>{s['filtered'] or ''}</td>"
+            sat_q = "Tianqi*" if name == "Tianqi" else name
+            o.append(f"<tr><td><a href='/view?r={which}&amp;sat={e(urllib.parse.quote(sat_q))}'>{e(name)}</a></td><td>{s['good']}</td><td>{s['crc'] or ''}</td><td>{s['filtered'] or ''}</td>"
                      f"<td>{'' if s['snr'] is None else format(s['snr'], '.1f')}</td>"
                      f"<td>{'' if s['el'] is None else format(s['el'], '.0f') + '&deg;'}</td>"
                      f"<td>{last.strftime('%H:%M') if last else ''}</td></tr>")

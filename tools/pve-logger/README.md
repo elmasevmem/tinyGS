@@ -11,6 +11,10 @@
 - **Web sayfası:** `http://<LXC IP>:8080/`. Bugün/dün uydu başına özet, son paketler, son konsol satırları ve
   indirme: paketler, konsol ya da ikisi birlikte (zip); son 1 sa, son 8 sa, bugün, dün, son 7 gün, son 30 gün, tümü.
   Zip'i doğrudan Claude'a verebilirsin.
+- **Görüntüleme:** İndirme tablosundaki "View" satırı. Paketler: uyduya, duruma (doğru / CRC / filtrelenmiş),
+  moda göre süzme, adda ve hex'te arama, her sütuna tıklayarak sıralama (ikinci tıklama ters), satıra tıklayınca
+  ham ve çözülmüş baytlar; "CSV of this view" ekrandaki süzme ve sıralamayla indirir. Konsol: arama ve satır türü
+  (paketler, hatalar, uydu seçimi, MQTT/WiFi). Özet tablosundaki uydu adları o uydunun paketlerini açar.
 
 Dosyalar (`/var/lib/tinygs-logger`):
 
