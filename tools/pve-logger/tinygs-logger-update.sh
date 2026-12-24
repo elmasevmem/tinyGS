@@ -3,7 +3,15 @@
 # The new script is put in place only if it downloads whole and compiles; if the service does not
 # come up with it, the previous script is put back.
 set -eu
-BASE=https://raw.githubusercontent.com/elmasevmem/tinyGS/main/tools/pve-logger
+REPO=elmasevmem/tinyGS
+# raw.githubusercontent.com keeps a branch's files cached for about 5 minutes; a file asked for by its
+# commit is never stale, so the newest commit of main is asked from the GitHub API first
+SHA=$(curl -fsSL --max-time 30 -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$REPO/commits/main" || true)
+case "$SHA" in
+    [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) ;;
+    *) SHA=main ;;
+esac
+BASE=https://raw.githubusercontent.com/$REPO/$SHA/tools/pve-logger
 DIR=/opt/tinygs-logger
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT

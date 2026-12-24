@@ -129,7 +129,7 @@ curl -fsSL https://raw.githubusercontent.com/elmasevmem/tinyGS/main/tools/pve-lo
 systemctl daemon-reload && systemctl enable --now tinygs-logger-update.timer
 ```
 
-Hemen güncellemek için: `systemctl start tinygs-logger-update`. Günlüğü: `journalctl -u tinygs-logger-update`.
+Hemen güncellemek için: `systemctl start tinygs-logger-update`. GitHub önbelleğini beklemez: dosya en son commit'in adresinden indirilir. Günlüğü: `journalctl -u tinygs-logger-update`.
 
 ## UDP biçimi (firmware için)
 
