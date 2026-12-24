@@ -794,10 +794,10 @@ class Web:
         size = sum(os.path.getsize(os.path.join(self.dir, n)) for n in os.listdir(self.dir))
         days = sorted(n[8:18] for n in os.listdir(self.dir) if n.startswith("packets-"))
         o = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-             f"<meta http-equiv='refresh' content='60'><title>TinyGS logger</title><style>{PAGE_CSS}</style></head><body>"
+             f"<title>TinyGS logger</title><style>{PAGE_CSS}</style></head><body>"
              "<h1>TinyGS logger</h1>"]
         udp_ok = heard and now - heard < 180
-        o.append("<div class='c'><h2>Station</h2><table class='k'>")
+        o.append("<div class='c' id='p1'><h2>Station</h2><table class='k'>")
         o.append(f"<tr><td>Heard over UDP</td><td class='{'ok' if udp_ok else 'bad'}'>{ago(heard)}</td></tr>")
         o.append(f"<tr><td>Newest packet</td><td>{ago(newest)}</td></tr>")
         o.append(f"<tr><td>Last fill-in from the station</td><td>{e(str(st.get('last_fetch_ok') or 'not yet'))}"
@@ -816,7 +816,7 @@ class Web:
                  "bytes) or the console (search) in the browser. Both (zip): the packets and the console of the same time, in one file to send.</div></div>")
 
         other = "today" if which == "yesterday" else "yesterday"
-        o.append(f"<div class='c'><h2>{'Yesterday' if which == 'yesterday' else 'Today'}: {sum(tot.values())} packets, "
+        o.append(f"<div class='c' id='p2'><h2>{'Yesterday' if which == 'yesterday' else 'Today'}: {sum(tot.values())} packets, "
                  f"<span class='ok'>{tot['good']} good</span>, <span class='bad'>{tot['crc']} CRC errors</span>, "
                  f"{tot['filtered']} filtered, {len(sats)} satellites</h2>"
                  f"<a class='b' href='/?day={other}'>{other.capitalize()}</a>")
@@ -833,7 +833,7 @@ class Web:
         rows = list(packet_lines(self.dir, datetime.now() - timedelta(days=2), None))
         if len(rows) > 1:
             cols = rows[0].split(",")
-            o.append("<div class='c'><h2>Last packets</h2><table><tr><th>Time</th><th>Satellite</th><th>Mode</th>"
+            o.append("<div class='c' id='p3'><h2>Last packets</h2><table><tr><th>Time</th><th>Satellite</th><th>Mode</th>"
                      "<th>RSSI</th><th>SNR</th><th>Bytes</th><th></th></tr>")
             for row in reversed(list(csv.reader(rows[-15:]))):
                 r = dict(zip(cols, row))
@@ -848,8 +848,18 @@ class Web:
 
         con = list(console_lines(self.dir, datetime.now() - timedelta(hours=6), None))[-40:]
         con = [l for l in con if "Generated OTP" not in l]
-        o.append("<div class='c'><h2>Console (last lines)</h2><pre>" + e("\n".join(con) or "nothing yet") + "</pre></div>")
-        o.append(f"<div class='m' style='text-align:center'>Refreshes every 60 s &middot; {datetime.now():%Y-%m-%d %H:%M:%S}</div></body></html>")
+        o.append("<div class='c' id='p4'><h2>Console (last lines)</h2><pre>" + e("\n".join(con) or "nothing yet") + "</pre></div>")
+        o.append(f"<div class='m' style='text-align:center' id='p5'>Updated {datetime.now():%H:%M:%S} &middot; every 5 s while the page is open</div>")
+        # live update: the sections are fetched again every 5 s (not while the tab is hidden) and swapped in place
+        o.append("<script>(function(){var busy=0;function up(){if(busy||document.hidden)return;busy=1;"
+                 "fetch(location.href,{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){"
+                 "var d=new DOMParser().parseFromString(t,'text/html');['p1','p2','p3','p4','p5'].forEach(function(id){"
+                 "var a=document.getElementById(id),b=d.getElementById(id);if(!a||!b)return;"
+                 "var pre=a.querySelector('pre'),atEnd=pre&&pre.scrollTop+pre.clientHeight>=pre.scrollHeight-4;"
+                 "a.innerHTML=b.innerHTML;var np=a.querySelector('pre');if(np&&(atEnd||!pre))np.scrollTop=np.scrollHeight;});"
+                 "}).catch(function(){}).then(function(){busy=0;});}"
+                 "var p=document.querySelector('#p4 pre');if(p)p.scrollTop=p.scrollHeight;"
+                 "setInterval(up,5000);document.addEventListener('visibilitychange',up);})();</script></body></html>")
         b = "".join(o).encode()
         h.send_response(200)
         h.send_header("Content-Type", "text/html; charset=utf-8")

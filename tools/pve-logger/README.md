@@ -8,7 +8,7 @@
   (anahtar: `time_utc` + `raw_hex`).
 - **Firmware'de UDP yokken de çalışır:** Saatlik çekme tek başına paket dosyalarını eksiksiz tutar.
 
-- **Web sayfası:** `http://<LXC IP>:8080/`. Bugün/dün uydu başına özet, son paketler, son konsol satırları ve
+- **Web sayfası:** `http://<LXC IP>:8080/`, sayfa açıkken 5 sn'de bir kendini yeniler (sekme arka plandayken durur). Bugün/dün uydu başına özet, son paketler, son konsol satırları ve
   indirme: paketler, konsol ya da ikisi birlikte (zip); son 1 sa, son 8 sa, bugün, dün, son 7 gün, son 30 gün, tümü.
   Zip'i doğrudan Claude'a verebilirsin.
 - **Görüntüleme:** İndirme tablosundaki "View" satırı. Paketler: uyduya, duruma (doğru / CRC / filtrelenmiş),
