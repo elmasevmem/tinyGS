@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "870d29e",
+   "date": "2026-12-24",
+   "notes": "Per-band noise floor summary, frequency offset hint, RX queue drain on downloads.",
+   "file": "firmware.bin",
+   "size": 1815712,
+   "sha256": "d28e9368d4b3bd15817f9c521705e914dd4b2099bfa580a9e7e5a555459f1f3b"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "16d355d",
    "date": "2026-12-23",
-   "notes": "Doppler retune line written when the satellite changes, also to a LoRa satellite.",
-   "file": "firmware.bin",
+   "notes": "Older version: Doppler retune line written when the satellite changes, also to a LoRa satellite.",
+   "file": "archive/fw-16d355d.bin",
    "size": 1812768,
    "sha256": "18495d16af80de0dae568f1ce7734a48d20521342788d570c2d649cd7d47fd0d"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-1fae906.bin",
    "size": 1810576,
    "sha256": "0981f5c9f21b1b6c73bd78ae774514c120f86cfd7dbffe0fd57cacfc88dc143d"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "aaf4d36",
-   "date": "2026-12-20",
-   "notes": "Older version: smart selection takes up the best waiting pass.",
-   "file": "archive/fw-aaf4d36.bin",
-   "size": 1795760,
-   "sha256": "b5c0b4b2fc1b45c8ee64934b75f0bf248db205f2519ec6ac2cf5384efcc7ce53"
   }
  ]
 }
