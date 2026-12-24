@@ -10,5 +10,6 @@ tinyGS/tinyGS.ino.cpp
 context_portal
 memvidagentmemory.instructions.md
 
-*.bin__pycache__/
+*.bin
+__pycache__/
 *.pyc
