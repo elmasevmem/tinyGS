@@ -165,6 +165,7 @@ Sonraki adım: 2–3 gün sonraki bir site CSV'siyle etkiye bakılacak. Tianqi p
 
 ## 9. Açık konular
 
+- **PVE günlükleyici (`tools/pve-logger`, 1e0c64a):** PVE/LXC tarafı hazır; UDP kaydı + istasyonun `/packets.csv?h=N` kaydından boşluk tamamlama (anahtar `time_utc`+`raw_hex`). Firmware tarafı (UDP P/C/H datagramları, Station options'ta sunucu IP:port) henüz yazılmadı; biçim README'de.
 - Şarj aletinin gürültüyü artırıp artırmadığı (takılı/çıkarılmış karşılaştırma testi bekleniyor). Yeni bir adaptörse pilin dolup dolmadığına da bakılmalı.
 - Yeni yön ağırlıklarının etkisi (2–3 gün sonraki site CSV'si).
 - AX.100 uydularından siteye ulaşan paketlerin izlenmesi (SNIPE D, SD-1, ERMIS).
