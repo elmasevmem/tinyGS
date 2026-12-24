@@ -537,9 +537,9 @@ h1{font-size:1.3em;margin:4px auto 12px;max-width:900px}h2{font-size:1.05em;marg
 table{border-collapse:collapse;width:100%;font-size:.9em}td,th{padding:3px 6px;text-align:right;border-bottom:1px solid #eee}
 td:first-child,th:first-child{text-align:left}.k td{text-align:left}.k td:first-child{color:#666;width:45%}
 a.b{display:inline-block;margin:2px;padding:5px 9px;border-radius:5px;background:#1d6fb8;color:#fff;text-decoration:none;font-size:.85em}
-a.z{background:#2a7d2e}.bad{color:#c62828}.ok{color:#2a7d2e}.m{color:#666;font-size:.85em}
+a.z{background:#2a7d2e}td a{color:#1d6fb8;text-decoration:none}a.b{color:#fff!important}.bad{color:#c62828}.ok{color:#2a7d2e}.m{color:#666;font-size:.85em}
 pre{white-space:pre-wrap;font-size:.78em;max-height:22em;overflow:auto;background:#111;color:#ddd;padding:8px;border-radius:6px}
-@media(prefers-color-scheme:dark){body{background:#1b1b1b;color:#ddd}.c{background:#262626}td,th{border-color:#333}.k td:first-child,.m{color:#999}}"""
+@media(prefers-color-scheme:dark){body{background:#1b1b1b;color:#ddd}.c{background:#262626}td a{color:#8ab4f8}td,th{border-color:#333}.k td:first-child,.m{color:#999}}"""
 
 VIEW_HTML = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TinyGS packets</title><style>
