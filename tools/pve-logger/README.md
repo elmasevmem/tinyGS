@@ -107,9 +107,29 @@ Tarayıcıda `http://<LXC IP>:8080/` aç.
 
 ## Güncelleme
 
+Otomatik: saatte bir GitHub'daki `tinygs_logger.py` ile karşılaştırılır; değişmişse indirilir, derlenip denenir,
+servis yeniden başlatılır. Servis yeni sürümle ayağa kalkmazsa eski sürüm geri konur. Sayfadaki
+"Logger script" satırı çalışan sürümü ve kurulma saatini gösterir.
+
+Bir kez kurulum (container içinde):
+
 ```bash
-cd /opt/tinygs-logger && curl -fsSLO https://raw.githubusercontent.com/elmasevmem/tinyGS/main/tools/pve-logger/tinygs_logger.py && systemctl restart tinygs-logger
+curl -fsSL https://raw.githubusercontent.com/elmasevmem/tinyGS/main/tools/pve-logger/tinygs-logger-update.sh -o /opt/tinygs-logger/update.sh
 ```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/elmasevmem/tinyGS/main/tools/pve-logger/tinygs-logger-update.service -o /etc/systemd/system/tinygs-logger-update.service
+```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/elmasevmem/tinyGS/main/tools/pve-logger/tinygs-logger-update.timer -o /etc/systemd/system/tinygs-logger-update.timer
+```
+
+```bash
+systemctl daemon-reload && systemctl enable --now tinygs-logger-update.timer
+```
+
+Hemen güncellemek için: `systemctl start tinygs-logger-update`. Günlüğü: `journalctl -u tinygs-logger-update`.
 
 ## UDP biçimi (firmware için)
 

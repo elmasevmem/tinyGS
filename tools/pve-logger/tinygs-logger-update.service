@@ -1,0 +1,8 @@
+[Unit]
+Description=Update the TinyGS logger from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/tinygs-logger/update.sh

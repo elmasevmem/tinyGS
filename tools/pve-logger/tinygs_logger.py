@@ -24,6 +24,7 @@ Standard library only. Configuration: /etc/tinygs-logger.conf (KEY=VALUE lines),
 import base64
 import csv
 import io
+import hashlib
 import json
 import os
 import re
@@ -80,6 +81,11 @@ def load_conf():
         log(f"no {CONF_PATH}, using the defaults")
     return conf
 
+
+# shown on the page, so an automatic update can be seen
+with open(__file__, "rb") as _f:
+    SCRIPT_VERSION = hashlib.sha256(_f.read()).hexdigest()[:8]
+SCRIPT_TIME = datetime.fromtimestamp(os.path.getmtime(__file__)).strftime("%Y-%m-%d %H:%M")
 
 class Store:
     """Packet and console files, with the keys already stored (so nothing is written twice)."""
@@ -841,7 +847,8 @@ class Web:
         o.append(f"<tr><td>Totals</td><td>{st['udp_packets']} packets over UDP, {st['filled_packets']} filled in "
                  f"from the station, {st['gaps']} gaps</td></tr>")
         o.append(f"<tr><td>Stored</td><td>{len(days)} days ({e(days[0]) if days else '-'} &ndash; {e(days[-1]) if days else '-'}), "
-                 f"{size / 1048576:.1f} MB</td></tr></table></div>")
+                 f"{size / 1048576:.1f} MB</td></tr>")
+        o.append(f"<tr><td>Logger script</td><td>{SCRIPT_VERSION} &middot; installed {e(SCRIPT_TIME)}</td></tr></table></div>")
 
         o.append("<div class='c'><h2>Download</h2><table><tr><th></th>" + "".join(f"<th>{e(l)}</th>" for _, l in RANGES) + "</tr>")
         o.append("<tr><td><b>View</b></td>" + "".join(f"<td><a class='b' style='background:#6a4fb3' href='/view?r={k}'>Pkts</a>"
