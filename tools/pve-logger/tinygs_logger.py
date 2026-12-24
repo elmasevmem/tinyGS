@@ -255,6 +255,12 @@ class Logger:
         self.lock = threading.Lock()
         self.load_state()
 
+    def fsize(self, n):
+        try:
+            return os.path.getsize(os.path.join(self.dir, n))
+        except OSError:   # renamed or removed meanwhile
+            return 0
+
     def load_state(self):
         """Counters and the last time the station was heard go on across restarts of the logger."""
         try:
@@ -821,8 +827,8 @@ class Web:
             s = int(now - t)
             return f"{s} s ago" if s < 120 else (f"{s // 60} min ago" if s < 7200 else f"{s // 3600} h ago")
 
-        size = sum(os.path.getsize(os.path.join(self.dir, n)) for n in os.listdir(self.dir))
-        days = sorted(n[8:18] for n in os.listdir(self.dir) if n.startswith("packets-"))
+        size = sum(self.fsize(n) for n in os.listdir(self.dir) if n.endswith((".csv", ".txt")))
+        days = sorted(n[8:18] for n in os.listdir(self.dir) if n.startswith("packets-") and n.endswith(".csv"))
         o = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
              f"<title>TinyGS logger</title><style>{PAGE_CSS}</style></head><body>"
              "<h1>TinyGS logger</h1>"]
