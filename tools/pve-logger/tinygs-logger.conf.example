@@ -1,0 +1,20 @@
+# /etc/tinygs-logger.conf  (chmod 600: the station's web panel password is in it)
+
+# UDP port the station sends to (Station options: syslog server <this LXC's IP>:<port>)
+LISTEN_PORT=5514
+# accept datagrams only from the station (its IP on the local network); empty = from anyone
+ALLOW_FROM=
+
+# where the files go
+DATA_DIR=/var/lib/tinygs-logger
+
+# the station's web panel, used to fill in what UDP lost (and, until the station sends UDP, to fetch everything)
+BOARD_URL=http://STATION-IP
+BOARD_USER=admin
+BOARD_PASSWORD=
+
+# fetch the last hours of the station's packet log this often (minutes)
+RECONCILE_MIN=60
+
+# optional: Uptime Kuma "Push" monitor URL; called when the station is heard (at most once a minute)
+KUMA_PUSH_URL=

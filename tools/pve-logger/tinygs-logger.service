@@ -1,0 +1,15 @@
+[Unit]
+Description=TinyGS station logger (UDP + fill-in from the station)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/tinygs-logger/tinygs_logger.py /etc/tinygs-logger.conf
+Restart=always
+RestartSec=10
+User=tinygs
+Group=tinygs
+StateDirectory=tinygs-logger
+
+[Install]
+WantedBy=multi-user.target
