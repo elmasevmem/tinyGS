@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| 870d29e | 2026-12-24 | Noise floor per band, frequency offset hint, RX queue drained during downloads |
 | 16d355d | 2026-12-23 | Doppler retune line written when the satellite changes, also to a LoRa satellite. |
 | 11e3367 | 2026-12-23 | Doppler retune waits for a packet being received; retune count per FSK pass |
 | e7a4e3e | 2026-12-22 | No Keeping log line for an offered satellite with nothing left in the sky |

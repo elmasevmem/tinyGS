@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "ec9228d",
+    "date": "2026-12-24",
+    "notes": "Logger (UDP): every packet and console line to a logger on the local network (Station options).",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "870d29e",
     "date": "2026-12-24",
-    "notes": "Per-band noise floor summary, frequency offset hint, RX queue drain on downloads.",
-    "file": "firmware.bin"
+    "notes": "Older version: noise floor per band, frequency offset hint.",
+    "file": "archive/fw-870d29e.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-21",
     "notes": "Older version: day summary with filtered CRC errors, 32 rows.",
     "file": "archive/fw-01b2489.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "1fae906",
-    "date": "2026-12-20",
-    "notes": "Older version: version 3 (health rows, last 24 h downloads, options backup, day summary).",
-    "file": "archive/fw-1fae906.bin"
   }
 ]
