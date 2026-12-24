@@ -38,6 +38,8 @@ void Options::load()
   v.localFoff = p.getBool("foffon", d.localFoff);
   v.foffHz = p.getShort("foffhz", d.foffHz);
   v.batScale = p.getFloat("batscale", d.batScale);
+  v.udpIp = p.getUInt("udpip", d.udpIp);
+  v.udpPort = p.getUShort("udpport", d.udpPort);
   p.end();
 }
 
@@ -65,6 +67,8 @@ void Options::save(const Values& nv)
     p.putBool("foffon", v.localFoff);
     p.putShort("foffhz", v.foffHz);
     p.putFloat("batscale", v.batScale);
+    p.putUInt("udpip", v.udpIp);
+    p.putUShort("udpport", v.udpPort);
     p.remove("maskfrom");
     p.remove("maskto");
     p.remove("maskelo");
@@ -89,6 +93,8 @@ void Options::save(const Values& nv)
   }
   else
     Log::console(PSTR("Frequency offset: from the TinyGS server"));
+  if (v.udpIp)
+    Log::console(PSTR("Logger (UDP): every packet and console line to %s"), udpText().c_str());
   if (v.horizonMask)
     Log::console(PSTR("Smart satellite selection: sky N %u NE %u E %u SE %u S %u SW %u W %u NW %u %%, all directions full from %d deg, nothing below %d deg"),
                  v.dirWeight[0], v.dirWeight[1], v.dirWeight[2], v.dirWeight[3], v.dirWeight[4], v.dirWeight[5],
@@ -167,6 +173,29 @@ bool Options::ignoreServerReset() { return get().ignoreServerReset; }
 float Options::satWeight(const char* sat) { return (sat && strncmp(sat, "Tianqi", 6) == 0) ? get().tianqiWeight / 100.0f : 1.0f; }
 bool Options::localFoff()      { return get().localFoff; }
 int  Options::foffHz()         { return get().foffHz; }
+uint32_t Options::udpIp()      { return get().udpIp; }
+uint16_t Options::udpPort()    { return get().udpPort; }
+
+bool Options::parseUdp(const String& in, uint32_t& ip, uint16_t& port)
+{
+  String s = in;
+  s.trim();
+  if (!s.length()) { ip = 0; return true; }
+  int c = s.indexOf(':');
+  long p = 5514;
+  if (c >= 0) { p = s.substring(c + 1).toInt(); s = s.substring(0, c); }
+  IPAddress a;
+  if (!a.fromString(s) || (uint32_t)a == 0 || p < 1 || p > 65535) return false;
+  ip = (uint32_t)a;
+  port = (uint16_t)p;
+  return true;
+}
+
+String Options::udpText()
+{
+  if (!udpIp()) return String();
+  return IPAddress(udpIp()).toString() + ":" + String(udpPort());
+}
 
 const char* const Options::DIR_NAMES[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
 

@@ -20,6 +20,10 @@ namespace ConsoleLog {
   // the clock was set from the internet since this start. Before that, after a restart that kept power (brownout,
   // watchdog, update) the ESP32 goes on with its own clock, which was found 9 to 13 min off after a brownout.
   bool clockSet();
+  // UDP logger (UdpLog): sendNew() passes the lines not sent yet, each without its '\n'; the sink also gets the
+  // lines still unsent when they are written to flash
+  void sendNew(void (*fn)(const char* line, size_t len));
+  void setUdpSink(void (*fn)(const char* line, size_t len));
   void setClockSet();
 }
 

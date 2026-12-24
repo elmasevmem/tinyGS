@@ -21,6 +21,8 @@ namespace {
   uint32_t dropped = 0;
   portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
   uint32_t lastFlush = 0;
+  size_t udpPos = 0;                                  // stage bytes before this were passed to the UDP logger
+  void (*udpSink)(const char*, size_t) = nullptr;
   bool loaded = false;
   bool fsReady = false;
   uint8_t cur = 0;
@@ -176,11 +178,12 @@ void ConsoleLog::flush()
   if (!loaded) load();
   size_t n;
   uint32_t lost;
+  if (udpSink) sendNew(udpSink);
   portENTER_CRITICAL(&mux);
   n = stageLen;
   lost = dropped;
   dropped = 0;
-  if (!fsReady) stageLen = 0;
+  if (!fsReady) { stageLen = 0; udpPos = 0; }
   portEXIT_CRITICAL(&mux);
   lastFlush = millis();
   if (!fsReady || (n == 0 && lost == 0)) return;
@@ -206,6 +209,7 @@ void ConsoleLog::flush()
     memcpy(buf, stage, k);
     memmove(stage, stage + k, stageLen - k);
     stageLen -= k;
+    udpPos = udpPos > k ? udpPos - k : 0;
     portEXIT_CRITICAL(&mux);
     if (!k) break;
     if (f) f.write((const uint8_t*)buf, k);   // without a file the lines are dropped, as before
@@ -281,11 +285,38 @@ void ConsoleLog::clear()
   portENTER_CRITICAL(&mux);
   stageLen = 0;
   dropped = 0;
+  udpPos = 0;
   portEXIT_CRITICAL(&mux);
   if (!fsReady) return;
   LittleFS.remove(FILES[0]);
   LittleFS.remove(FILES[1]);
   setCurrent(0);
+}
+
+void ConsoleLog::setUdpSink(void (*fn)(const char*, size_t)) { udpSink = fn; }
+
+void ConsoleLog::sendNew(void (*fn)(const char*, size_t))
+{
+  char buf[256];
+  for (int i = 0; i < 64; i++) {   // at most 64 lines per call; the rest at the next one
+    size_t len = 0;
+    bool got = false;
+    portENTER_CRITICAL(&mux);
+    if (udpPos < stageLen) {
+      const char* s = stage + udpPos;
+      const char* e = (const char*)memchr(s, '\n', stageLen - udpPos);
+      if (e) {
+        size_t l = e - s;
+        len = l < sizeof(buf) ? l : sizeof(buf);
+        memcpy(buf, s, len);
+        udpPos += l + 1;
+        got = true;
+      }
+    }
+    portEXIT_CRITICAL(&mux);
+    if (!got) break;
+    fn(buf, len);
+  }
 }
 
 uint32_t ConsoleLog::bytes()

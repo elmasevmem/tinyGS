@@ -6,6 +6,7 @@
 #define OPTIONS_H
 
 #include <stdint.h>
+#include <Arduino.h>
 
 namespace Options {
   struct Values {
@@ -38,6 +39,9 @@ namespace Options {
     int16_t foffHz = 0;
     // battery voltage = ADC pin voltage x batScale; 0 = the board's default factor
     float   batScale = 0;
+    // UDP logger on the local network (tools/pve-logger): every packet and console line, 0 = off
+    uint32_t udpIp = 0;
+    uint16_t udpPort = 5514;
   };
 
   void load();
@@ -59,6 +63,10 @@ namespace Options {
   bool ignoreServerReset();
   bool localFoff();
   int foffHz();
+  uint32_t udpIp();
+  uint16_t udpPort();
+  bool parseUdp(const String& s, uint32_t& ip, uint16_t& port);   // "IP" or "IP:port", empty = off; false if invalid
+  String udpText();                                               // "IP:port", empty when off
 
   // sky weight 0..1 for a satellite at az/el (see Values); inView = weight of 50 % or more
   float skyWeight(float az, float el);

@@ -85,6 +85,7 @@
 #include "src/Options/Options.h"
 #include "src/Stats/Stats.h"
 #include "src/Logger/ConsoleLog.h"
+#include "src/Stats/UdpLog.h"
 #include "src/OTA/GithubUpdate.h"
 
 
@@ -320,6 +321,7 @@ void loop() {
 
   handleSerial();
   Battery::update();   // also while WiFi / MQTT are down, for the low battery protection
+  UdpLog::loop();      // packets and console lines to the logger on the local network (Station options)
   ConsoleLog::loop();  // writes the console lines collected in RAM to flash every 30 s
   if (brownoutLoop(ConsoleLog::clockSet()))
     Log::console(PSTR("Brownout recorded: %u in the last 7 days"), (unsigned)brownoutsLastWeek(nullptr));

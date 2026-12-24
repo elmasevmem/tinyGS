@@ -4,6 +4,7 @@
 #include "../Status.h"
 #include "../Logger/Logger.h"
 #include "../Radio/Radio.h"
+#include "UdpLog.h"
 
 extern Status status;
 
@@ -119,6 +120,50 @@ namespace {
     }
   }
 
+  // one CSV row of the packet log, in parts: up to the hex columns, and after them
+  void rowHead(String& c, const Header& h)
+  {
+    time_t t = h.t;
+    struct tm g;
+    gmtime_r(&t, &g);
+    char line[200];
+    char sat[26];
+    memcpy(sat, h.sat, 25); sat[25] = '\0';
+    for (char* p = sat; *p; p++) if (*p == ',' || *p == '"' || *p == '\n' || *p == '\r') *p = ' ';
+    snprintf(line, sizeof(line), "%04d-%02d-%02dT%02d:%02d:%02d.%03uZ,%s,%s,%.4f,%.0f,%.1f,%.2f,%.0f,%u,%u,%u,%u,%u,",
+             g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min, g.tm_sec, (unsigned)(h.usec / 1000),
+             sat, h.mode ? "FSK" : "LoRa", h.freq, h.doppler, h.rssi, h.snr, h.ferr,
+             (h.flags & PacketLog::CRC_ERROR) ? 1 : 0, (h.flags & PacketLog::FILTERED) ? 1 : 0,
+             (h.flags & (PacketLog::NOT_SENT | PacketLog::FILTERED)) ? 0 : 1,
+             h.rawLen, h.dataLen == 0xFFFF ? h.rawLen : h.dataLen);
+    c += line;
+  }
+  void rowTail(String& c, const Header& h, const Position& pos, const Tuning& tu)
+  {
+    char line[64];
+    if (pos.elevation > -900) {
+      snprintf(line, sizeof(line), ",%.1f,%.1f,%.0f", pos.elevation, pos.azimuth, pos.range);
+      c += line;
+    } else {
+      c += ",,,";
+    }
+    if (h.magic == MAGIC3) {
+      if (tu.hasDoppler)
+        snprintf(line, sizeof(line), ",%.0f,%.1f,%.0f", tu.dopplerNow, tu.dopplerRate, tu.freqOffset);
+      else
+        snprintf(line, sizeof(line), ",,,%.0f", tu.freqOffset);
+      c += line;
+    } else {
+      c += ",,,";
+    }
+    c += (h.flags & PacketLog::CRC_FIXED) ? ",1" : ",0";
+  }
+  void hexMem(String& out, const uint8_t* b, size_t n)
+  {
+    static const char* d = "0123456789ABCDEF";
+    for (size_t i = 0; i < n; i++) { out += d[b[i] >> 4]; out += d[b[i] & 0x0F]; }
+  }
+
   void csvFile(const char* name, String& c, void (*send)(const String&), uint32_t since)
   {
     File f = LittleFS.open(name, "r");
@@ -131,39 +176,11 @@ namespace {
         if (!f.seek(f.position() + h.len - headerSize(h))) break;
         continue;
       }
-      time_t t = h.t;
-      struct tm g;
-      gmtime_r(&t, &g);
-      char line[200];
-      char sat[26];
-      memcpy(sat, h.sat, 25); sat[25] = '\0';
-      for (char* p = sat; *p; p++) if (*p == ',' || *p == '"' || *p == '\n' || *p == '\r') *p = ' ';
-      snprintf(line, sizeof(line), "%04d-%02d-%02dT%02d:%02d:%02d.%03uZ,%s,%s,%.4f,%.0f,%.1f,%.2f,%.0f,%u,%u,%u,%u,%u,",
-               g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min, g.tm_sec, (unsigned)(h.usec / 1000),
-               sat, h.mode ? "FSK" : "LoRa", h.freq, h.doppler, h.rssi, h.snr, h.ferr,
-               (h.flags & PacketLog::CRC_ERROR) ? 1 : 0, (h.flags & PacketLog::FILTERED) ? 1 : 0,
-               (h.flags & (PacketLog::NOT_SENT | PacketLog::FILTERED)) ? 0 : 1,
-               h.rawLen, h.dataLen == 0xFFFF ? h.rawLen : h.dataLen);
-      c += line;
+      rowHead(c, h);
       hex(c, f, h.rawLen);
       c += ',';
       if (h.dataLen != 0xFFFF) hex(c, f, h.dataLen);
-      if (pos.elevation > -900) {
-        snprintf(line, sizeof(line), ",%.1f,%.1f,%.0f", pos.elevation, pos.azimuth, pos.range);
-        c += line;
-      } else {
-        c += ",,,";
-      }
-      if (h.magic == MAGIC3) {
-        if (tu.hasDoppler)
-          snprintf(line, sizeof(line), ",%.0f,%.1f,%.0f", tu.dopplerNow, tu.dopplerRate, tu.freqOffset);
-        else
-          snprintf(line, sizeof(line), ",,,%.0f", tu.freqOffset);
-        c += line;
-      } else {
-        c += ",,,";
-      }
-      c += (h.flags & PacketLog::CRC_FIXED) ? ",1" : ",0";
+      rowTail(c, h, pos, tu);
       c += "\r\n";
       if (c.length() > 1200) { send(c); c = ""; }
     }
@@ -180,8 +197,6 @@ static uint16_t notLoggedWhileExporting = 0;
 void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint8_t* data, size_t dataLen)
 {
   if (!loaded) load();
-  if (!fsReady) return;
-  if (exporting) { notLoggedWhileExporting++; return; }
   if (rawLen > 2048) rawLen = 2048;
   bool same = data == nullptr || (dataLen == rawLen && memcmp(raw, data, rawLen) == 0);
   if (same) dataLen = 0;
@@ -215,6 +230,19 @@ void PacketLog::add(uint8_t flags, const uint8_t* raw, size_t rawLen, const uint
   strncpy(h.sat, Radio::packetSat(raw, rawLen, !(flags & PacketLog::CRC_ERROR)), sizeof(h.sat));
   h.rawLen = rawLen;
   h.dataLen = same ? 0xFFFF : dataLen;
+
+  if (UdpLog::enabled()) {   // to the logger on the local network, also while the log is being downloaded
+    String row;
+    row.reserve(200 + 2 * (rawLen + dataLen));
+    rowHead(row, h);
+    hexMem(row, raw, rawLen);
+    row += ',';
+    if (!same) hexMem(row, data, dataLen);
+    rowTail(row, h, pos, tu);
+    UdpLog::packet(row);
+  }
+  if (!fsReady) return;
+  if (exporting) { notLoggedWhileExporting++; return; }
 
   File f = LittleFS.open(FILES[cur], "a");
   if (f && f.size() + h.len > fileMax()) {

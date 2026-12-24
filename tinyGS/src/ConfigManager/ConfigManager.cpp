@@ -874,7 +874,8 @@ void ConfigManager::handleOptions()
     for (int i = 0; i < 8; i++)
       j += String(i ? "," : "") + o.dirWeight[i];
     j += "],\"fullel\":" + String(o.fullEl) + ",\"minel\":" + String(o.minEl) + ",\"tqw\":" + String(o.tianqiWeight) +
-         ",\"foffon\":" + String(o.localFoff) + ",\"foffhz\":" + String(o.foffHz) + ",\"batscale\":" + String(o.batScale, 4) + "}\n";
+         ",\"foffon\":" + String(o.localFoff) + ",\"foffhz\":" + String(o.foffHz) + ",\"batscale\":" + String(o.batScale, 4) +
+         ",\"udplog\":\"" + Options::udpText() + "\"}\n";
     char name[80];
     time_t now = time(NULL);
     struct tm lt;
@@ -910,6 +911,7 @@ void ConfigManager::handleOptions()
       if (doc.containsKey("minel")) v.minEl = constrain(doc["minel"].as<int>(), 0, 30);
       if (doc.containsKey("tqw")) v.tianqiWeight = constrain(doc["tqw"].as<int>(), 0, 200);
       if (doc.containsKey("foffhz")) v.foffHz = constrain(doc["foffhz"].as<int>(), -20000, 20000);
+      if (doc.containsKey("udplog")) Options::parseUdp(String((const char*)(doc["udplog"] | "")), v.udpIp, v.udpPort);
       if (doc.containsKey("batscale"))
       {
         float f = doc["batscale"].as<float>();
@@ -947,6 +949,8 @@ void ConfigManager::handleOptions()
     if (server.hasArg("tqw")) { String w = server.arg("tqw"); w.replace(',', '.'); v.tianqiWeight = constrain(lroundf(w.toFloat() * 100), 0, 200); }
     v.localFoff = server.hasArg("foffon");
     if (server.hasArg("foffhz")) v.foffHz = constrain(server.arg("foffhz").toInt(), -20000, 20000);
+    if (server.hasArg("udplog") && !Options::parseUdp(server.arg("udplog"), v.udpIp, v.udpPort))
+      Log::console(PSTR("Logger (UDP): \"%s\" is not an IP address or IP:port, kept as it was"), server.arg("udplog").c_str());
     if (Battery::available()) {
       String mv = server.arg("batv"), fs = server.arg("batf");
       mv.replace(',', '.');
@@ -1062,6 +1066,8 @@ void ConfigManager::handleOptions()
     }
     s += F("</div>");
   }
+  s += F("<b>Logger (UDP)</b>: <input class='mi' style='width:11em !important' type='text' name='udplog' placeholder='IP:port' value='");
+  s += Options::udpText() + F("'><div class='h'>Sends every packet and console line, as it comes, to a logger on the local network (tools/pve-logger in the repository); empty = off. The logger fills in anything lost from the station's own logs.</div>");
   s += F("<input type='hidden' name='save' value='1'><br><button type='submit'>Save</button></div></form>");
   s += "<div class='opt' style='margin-top:14px;'><b>Back up the options</b><div class='h' style='margin-left:0'>Save them to a file, and load that file after a reset of the board or on another station. Only the options on this page; the WiFi and TinyGS settings are not included.</div>"
        "<a href='" + String(OPTIONS_URL) + "?export=1'><button type='button' style='width:auto;line-height:1.8rem;font-size:0.9rem;padding:0 12px;margin:4px;'>Export to file</button></a>"
