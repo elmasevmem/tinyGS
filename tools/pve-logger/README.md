@@ -8,6 +8,10 @@
   (anahtar: `time_utc` + `raw_hex`).
 - **Firmware'de UDP yokken de çalışır:** Saatlik çekme tek başına paket dosyalarını eksiksiz tutar.
 
+- **Web sayfası:** `http://<LXC IP>:8080/`. Bugün/dün uydu başına özet, son paketler, son konsol satırları ve
+  indirme: paketler, konsol ya da ikisi birlikte (zip); son 1 sa, son 8 sa, bugün, dün, son 7 gün, son 30 gün, tümü.
+  Zip'i doğrudan Claude'a verebilirsin.
+
 Dosyalar (`/var/lib/tinygs-logger`):
 
 | Dosya | İçerik |
@@ -32,6 +36,12 @@ Yük: istasyona saatte bir küçük bir indirme (son 2 saat, birkaç KB–birka�
 
 ```bash
 apt update && apt install -y python3 curl
+```
+
+Saat dilimi (bugün/dün sınırları ve konsol saatleri için):
+
+```bash
+timedatectl set-timezone Europe/Istanbul
 ```
 
 ```bash
@@ -63,6 +73,7 @@ nano /etc/tinygs-logger.conf
 - `BOARD_URL=http://<istasyonun IP'si>`
 - `BOARD_PASSWORD=` istasyonun web paneli şifresi (kullanıcı adı `admin`).
 - `ALLOW_FROM=<istasyonun IP'si>` (önerilir).
+- `WEB_PORT=8080` web sayfasının portu. `WEB_PASSWORD=` doldurulursa sayfa şifre ister (kullanıcı adı `tinygs`).
 
 ```bash
 chown root:tinygs /etc/tinygs-logger.conf && chmod 640 /etc/tinygs-logger.conf
@@ -82,9 +93,7 @@ journalctl -u tinygs-logger -f
 
 İlk 15 saniyede "packets filled in from the station: N" satırı görünmeli (tüm kayıt alındı).
 
-```bash
-ls -l /var/lib/tinygs-logger && cat /var/lib/tinygs-logger/state.json
-```
+Tarayıcıda `http://<LXC IP>:8080/` aç.
 
 ## Uptime Kuma (isteğe bağlı)
 

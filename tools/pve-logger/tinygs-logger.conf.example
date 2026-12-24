@@ -16,5 +16,9 @@ BOARD_PASSWORD=
 # fetch the last hours of the station's packet log this often (minutes)
 RECONCILE_MIN=60
 
+# web page with the summary and the downloads (0 = off); WEB_PASSWORD set = the page asks for it (user: tinygs)
+WEB_PORT=8080
+WEB_PASSWORD=
+
 # optional: Uptime Kuma "Push" monitor URL; called when the station is heard (at most once a minute)
 KUMA_PUSH_URL=

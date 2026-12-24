@@ -16,6 +16,9 @@ Datagram (UTF-8, one record each; anything before "tinygs: " is the syslog heade
 Files (DATA_DIR): packets-YYYY-MM-DD.csv (UTC day of time_utc, sorted, same columns as the station's CSV),
 console-YYYY-MM-DD.txt (day of the line's own time stamp, in the order received), state.json.
 
+Web page (WEB_PORT, 8080): summary of today/yesterday per satellite, last packets and console lines, and downloads of
+the packets, the console or both (zip) for the last 1 h / 8 h, today, yesterday, 7 days, 30 days or all.
+
 Standard library only. Configuration: /etc/tinygs-logger.conf (KEY=VALUE lines), see tinygs-logger.conf.example.
 """
 import base64
@@ -30,7 +33,12 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+import html
+import tempfile
+import zipfile
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 CONF_PATH = os.environ.get("TINYGS_LOGGER_CONF", "/etc/tinygs-logger.conf")
 DEFAULTS = {
@@ -44,6 +52,8 @@ DEFAULTS = {
     "RECONCILE_MIN": "60",     # fetch the last hours of the station's packet log this often (minutes)
     "GAP_DELAY_S": "60",       # after a gap is seen, wait this long before fetching (more may be missing)
     "KUMA_PUSH_URL": "",       # Uptime Kuma push monitor URL, called when the station is heard (max once a minute)
+    "WEB_PORT": "8080",        # summary page and downloads; 0 = off
+    "WEB_PASSWORD": "",        # optional: password for the page (user name: tinygs)
 }
 
 RECORD = re.compile(r"tinygs(?:\[\d+\])?: ([PCH]) ([0-9A-Fa-f]{1,16}) (\d{1,10}) ?(.*)$", re.S)
@@ -337,6 +347,7 @@ class Logger:
                     self.pending_rows = []
                 n = self.store.add_packets(rows)
                 self.stats["filled_packets"] += n
+                self.stats["last_fetch_ok"] = datetime.now().isoformat(timespec="seconds")
                 if n:
                     log(f"packets filled in from the station: {n} (of {len(rows)} in the last {hours or 'all'} h)")
             else:
@@ -387,6 +398,8 @@ class Logger:
         sock.bind(addr)
         log(f"listening on UDP {addr[0]}:{addr[1]}, files in {self.conf['DATA_DIR']}")
         threading.Thread(target=self.fetch_loop, daemon=True).start()
+        if int(self.conf["WEB_PORT"]):
+            threading.Thread(target=Web(self).serve, daemon=True).start()
         last_state = 0.0
         while True:
             sock.settimeout(30)
@@ -400,6 +413,298 @@ class Logger:
             if time.time() - last_state > 60:
                 last_state = time.time()
                 self.save_state()
+
+
+# ---------------------------------------------------------------- web page: summary and downloads
+
+RANGES = [("1h", "Last 1 h"), ("8h", "Last 8 h"), ("today", "Today"), ("yesterday", "Yesterday"),
+          ("7d", "Last 7 days"), ("30d", "Last 30 days"), ("all", "All")]
+
+
+def range_bounds(name):
+    """(start, end) as local naive datetimes; None = open."""
+    now = datetime.now()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return {
+        "1h": (now - timedelta(hours=1), None),
+        "8h": (now - timedelta(hours=8), None),
+        "today": (midnight, None),
+        "yesterday": (midnight - timedelta(days=1), midnight),
+        "7d": (now - timedelta(days=7), None),
+        "30d": (now - timedelta(days=30), None),
+        "all": (None, None),
+    }.get(name)
+
+
+def in_range(t, start, end):
+    return (start is None or t >= start) and (end is None or t < end)
+
+
+def utc_to_local(t):
+    """'2026-12-24T13:35:02.311Z' -> local naive datetime (None if it does not parse)."""
+    try:
+        return datetime.strptime(t[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
+    except ValueError:
+        return None
+
+
+def day_files(data_dir, prefix, ext, start, end):
+    """The day files that can hold lines of [start, end) (one day of margin: packet files are UTC days)."""
+    out = []
+    for n in sorted(os.listdir(data_dir)):
+        if not (n.startswith(prefix) and n.endswith(ext)):
+            continue
+        try:
+            d = datetime.strptime(n[len(prefix):len(prefix) + 10], "%Y-%m-%d")
+        except ValueError:
+            continue
+        if start is not None and d + timedelta(days=2) < start:
+            continue
+        if end is not None and d - timedelta(days=1) > end:
+            continue
+        out.append(os.path.join(data_dir, n))
+    return out
+
+
+def packet_lines(data_dir, start, end):
+    """Header, then the CSV lines of the packets in [start, end), oldest first."""
+    header = None
+    for p in day_files(data_dir, "packets-", ".csv", start, end):
+        with open(p, encoding="utf-8", newline="") as f:
+            first = f.readline().rstrip("\r\n")
+            if header is None:
+                header = first
+                yield header
+            for line in f:
+                line = line.rstrip("\r\n")
+                t = utc_to_local(line[:24])
+                if t and in_range(t, start, end):
+                    yield line
+
+
+def console_lines(data_dir, start, end):
+    for p in day_files(data_dir, "console-", ".txt", start, end):
+        last = None
+        with open(p, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.rstrip("\n")
+                if CONSOLE_TIME.match(line):
+                    try:
+                        last = datetime.strptime(line[:19], "%Y-%m-%d %H:%M:%S")
+                    except ValueError:
+                        pass
+                if last is None:   # lines before the first time stamp of the day: by the file's day
+                    last = datetime.strptime(os.path.basename(p)[8:18], "%Y-%m-%d")
+                if in_range(last, start, end):
+                    yield line
+
+
+def day_summary(data_dir, day_start):
+    """Per satellite of one local day: good, CRC errors, filtered, best SNR, highest elevation, last time."""
+    sats, tot = {}, {"good": 0, "crc": 0, "filtered": 0}
+    rows = packet_lines(data_dir, day_start, day_start + timedelta(days=1))
+    header = next(rows, None)
+    if header is None:
+        return sats, tot
+    cols = header.split(",")
+    for row in csv.reader(rows):
+        r = dict(zip(cols, row))
+        name = r.get("satellite", "?")
+        if name.startswith("Tianqi"):
+            name = "Tianqi"
+        s = sats.setdefault(name, {"good": 0, "crc": 0, "filtered": 0, "snr": None, "el": None, "last": ""})
+        bad = r.get("crc_error") in ("1", "true", "True")
+        filt = r.get("filtered") in ("1", "true", "True")
+        k = "crc" if bad else ("filtered" if filt else "good")
+        s[k] += 1
+        tot[k] += 1
+        try:
+            if not bad:
+                v = float(r.get("snr_db", ""))
+                s["snr"] = v if s["snr"] is None else max(s["snr"], v)
+            e = float(r.get("elevation_deg", ""))
+            s["el"] = e if s["el"] is None else max(s["el"], e)
+        except ValueError:
+            pass
+        s["last"] = r.get("time_utc", "")
+    return sats, tot
+
+
+PAGE_CSS = """body{font-family:system-ui,sans-serif;margin:0;padding:12px;background:#f4f4f4;color:#222}
+.c{background:#fff;border-radius:8px;padding:12px;margin:0 auto 12px;max-width:900px;box-shadow:0 1px 3px #0002}
+h1{font-size:1.3em;margin:4px auto 12px;max-width:900px}h2{font-size:1.05em;margin:0 0 8px}
+table{border-collapse:collapse;width:100%;font-size:.9em}td,th{padding:3px 6px;text-align:right;border-bottom:1px solid #eee}
+td:first-child,th:first-child{text-align:left}.k td{text-align:left}.k td:first-child{color:#666;width:45%}
+a.b{display:inline-block;margin:2px;padding:5px 9px;border-radius:5px;background:#1d6fb8;color:#fff;text-decoration:none;font-size:.85em}
+a.z{background:#2a7d2e}.bad{color:#c62828}.ok{color:#2a7d2e}.m{color:#666;font-size:.85em}
+pre{white-space:pre-wrap;font-size:.78em;max-height:22em;overflow:auto;background:#111;color:#ddd;padding:8px;border-radius:6px}
+@media(prefers-color-scheme:dark){body{background:#1b1b1b;color:#ddd}.c{background:#262626}td,th{border-color:#333}.k td:first-child,.m{color:#999}}"""
+
+
+class Web:
+    def __init__(self, logger):
+        self.lg = logger
+        self.dir = logger.conf["DATA_DIR"]
+
+    def serve(self):
+        web = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                try:
+                    web.route(self)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+        port = int(self.lg.conf["WEB_PORT"])
+        srv = ThreadingHTTPServer(("0.0.0.0", port), H)
+        log(f"web page on http://<this host>:{port}/")
+        srv.serve_forever()
+
+    def route(self, h):
+        pw = self.lg.conf["WEB_PASSWORD"]
+        if pw:
+            tok = "Basic " + base64.b64encode(f"tinygs:{pw}".encode()).decode()
+            if h.headers.get("Authorization") != tok:
+                h.send_response(401)
+                h.send_header("WWW-Authenticate", 'Basic realm="tinygs-logger"')
+                h.end_headers()
+                return
+        u = urlparse(h.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        rng = q.get("r", "today")
+        if u.path == "/":
+            self.page(h, q.get("day", "today"))
+        elif u.path in ("/packets.csv", "/console.txt", "/both.zip") and range_bounds(rng):
+            self.download(h, u.path, rng)
+        else:
+            h.send_response(404)
+            h.end_headers()
+
+    def download(self, h, path, rng):
+        start, end = range_bounds(rng)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M")
+        if path == "/both.zip":
+            with tempfile.SpooledTemporaryFile(max_size=8 << 20) as tmp:
+                with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+                    def entry(name):
+                        zi = zipfile.ZipInfo(name, datetime.now().timetuple()[:6])
+                        zi.compress_type = zipfile.ZIP_DEFLATED
+                        return z.open(zi, "w")
+                    with entry(f"tinygs-packets-{rng}-{stamp}.csv") as f:
+                        for line in packet_lines(self.dir, start, end):
+                            f.write((line + "\r\n").encode())
+                    with entry(f"tinygs-console-{rng}-{stamp}.txt") as f:
+                        for line in console_lines(self.dir, start, end):
+                            f.write((line + "\n").encode())
+                size = tmp.tell()
+                tmp.seek(0)
+                h.send_response(200)
+                h.send_header("Content-Type", "application/zip")
+                h.send_header("Content-Length", str(size))
+                h.send_header("Content-Disposition", f'attachment; filename="tinygs-{rng}-{stamp}.zip"')
+                h.end_headers()
+                while True:
+                    b = tmp.read(65536)
+                    if not b:
+                        break
+                    h.wfile.write(b)
+            return
+        csvfile = path == "/packets.csv"
+        h.send_response(200)
+        h.send_header("Content-Type", "text/csv; charset=utf-8" if csvfile else "text/plain; charset=utf-8")
+        name = f"tinygs-packets-{rng}-{stamp}.csv" if csvfile else f"tinygs-console-{rng}-{stamp}.txt"
+        h.send_header("Content-Disposition", f'attachment; filename="{name}"')
+        h.end_headers()
+        lines = packet_lines(self.dir, start, end) if csvfile else console_lines(self.dir, start, end)
+        buf = []
+        for line in lines:
+            buf.append(line + ("\r\n" if csvfile else "\n"))
+            if len(buf) >= 500:
+                h.wfile.write("".join(buf).encode())
+                buf = []
+        h.wfile.write("".join(buf).encode())
+
+    def page(self, h, which):
+        e = html.escape
+        st = dict(self.lg.stats)
+        now = time.time()
+        heard = self.lg.last_heard
+        newest = self.lg.store.newest_packet_time()
+        midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        day = midnight - timedelta(days=1) if which == "yesterday" else midnight
+        sats, tot = day_summary(self.dir, day)
+
+        def ago(t):
+            if not t:
+                return "never"
+            s = int(now - t)
+            return f"{s} s ago" if s < 120 else (f"{s // 60} min ago" if s < 7200 else f"{s // 3600} h ago")
+
+        size = sum(os.path.getsize(os.path.join(self.dir, n)) for n in os.listdir(self.dir))
+        days = sorted(n[8:18] for n in os.listdir(self.dir) if n.startswith("packets-"))
+        o = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+             f"<meta http-equiv='refresh' content='60'><title>TinyGS logger</title><style>{PAGE_CSS}</style></head><body>"
+             "<h1>TinyGS logger</h1>"]
+        udp_ok = heard and now - heard < 180
+        o.append("<div class='c'><h2>Station</h2><table class='k'>")
+        o.append(f"<tr><td>Heard over UDP</td><td class='{'ok' if udp_ok else 'bad'}'>{ago(heard)}</td></tr>")
+        o.append(f"<tr><td>Newest packet</td><td>{ago(newest)}</td></tr>")
+        o.append(f"<tr><td>Last fill-in from the station</td><td>{e(str(st.get('last_fetch_ok') or 'not yet'))}"
+                 f"{' &middot; <span class=bad>' + str(st['fetch_errors']) + ' failed</span>' if st.get('fetch_errors') else ''}</td></tr>")
+        o.append(f"<tr><td>Since the logger started</td><td>{st['udp_packets']} packets over UDP, {st['filled_packets']} filled in "
+                 f"from the station, {st['gaps']} gaps</td></tr>")
+        o.append(f"<tr><td>Stored</td><td>{len(days)} days ({e(days[0]) if days else '-'} &ndash; {e(days[-1]) if days else '-'}), "
+                 f"{size / 1048576:.1f} MB</td></tr></table></div>")
+
+        o.append("<div class='c'><h2>Download</h2><table><tr><th></th>" + "".join(f"<th>{e(l)}</th>" for _, l in RANGES) + "</tr>")
+        for path, label, cls in (("/both.zip", "Both (zip)", "b z"), ("/packets.csv", "Packets", "b"), ("/console.txt", "Console", "b")):
+            o.append(f"<tr><td>{label}</td>" + "".join(f"<td><a class='{cls}' href='{path}?r={k}'>&darr;</a></td>" for k, _ in RANGES) + "</tr>")
+        o.append("</table><div class='m'>Both (zip): the packets and the console of the same time, in one file to send.</div></div>")
+
+        other = "today" if which == "yesterday" else "yesterday"
+        o.append(f"<div class='c'><h2>{'Yesterday' if which == 'yesterday' else 'Today'}: {sum(tot.values())} packets, "
+                 f"<span class='ok'>{tot['good']} good</span>, <span class='bad'>{tot['crc']} CRC errors</span>, "
+                 f"{tot['filtered']} filtered, {len(sats)} satellites</h2>"
+                 f"<a class='b' href='/?day={other}'>{other.capitalize()}</a>")
+        o.append("<table><tr><th>Satellite</th><th>Good</th><th>CRC</th><th>Filt.</th><th>Best SNR</th><th>Max el</th><th>Last</th></tr>")
+        for name, s in sorted(sats.items(), key=lambda x: (-x[1]["good"], -x[1]["crc"], x[0])):
+            last = utc_to_local(s["last"])
+            o.append(f"<tr><td>{e(name)}</td><td>{s['good']}</td><td>{s['crc'] or ''}</td><td>{s['filtered'] or ''}</td>"
+                     f"<td>{'' if s['snr'] is None else format(s['snr'], '.1f')}</td>"
+                     f"<td>{'' if s['el'] is None else format(s['el'], '.0f') + '&deg;'}</td>"
+                     f"<td>{last.strftime('%H:%M') if last else ''}</td></tr>")
+        o.append("</table></div>")
+
+        rows = list(packet_lines(self.dir, datetime.now() - timedelta(days=2), None))
+        if len(rows) > 1:
+            cols = rows[0].split(",")
+            o.append("<div class='c'><h2>Last packets</h2><table><tr><th>Time</th><th>Satellite</th><th>Mode</th>"
+                     "<th>RSSI</th><th>SNR</th><th>Bytes</th><th></th></tr>")
+            for row in reversed(list(csv.reader(rows[-15:]))):
+                r = dict(zip(cols, row))
+                t = utc_to_local(r.get("time_utc", ""))
+                bad = r.get("crc_error") in ("1", "true", "True")
+                filt = r.get("filtered") in ("1", "true", "True")
+                o.append(f"<tr><td>{t.strftime('%d.%m %H:%M:%S') if t else ''}</td><td>{e(r.get('satellite', ''))}</td>"
+                         f"<td>{e(r.get('mode', ''))}</td><td>{e(r.get('rssi_dbm', ''))}</td><td>{e(r.get('snr_db', ''))}</td>"
+                         f"<td>{e(r.get('raw_bytes', ''))}</td><td class='{'bad' if bad else 'ok'}'>"
+                         f"{'CRC' if bad else ('filtered' if filt else 'ok')}</td></tr>")
+            o.append("</table></div>")
+
+        con = list(console_lines(self.dir, datetime.now() - timedelta(hours=6), None))[-40:]
+        con = [l for l in con if "Generated OTP" not in l]
+        o.append("<div class='c'><h2>Console (last lines)</h2><pre>" + e("\n".join(con) or "nothing yet") + "</pre></div>")
+        o.append(f"<div class='m' style='text-align:center'>Refreshes every 60 s &middot; {datetime.now():%Y-%m-%d %H:%M:%S}</div></body></html>")
+        b = "".join(o).encode()
+        h.send_response(200)
+        h.send_header("Content-Type", "text/html; charset=utf-8")
+        h.send_header("Content-Length", str(len(b)))
+        h.end_headers()
+        h.wfile.write(b)
 
 
 if __name__ == "__main__":
