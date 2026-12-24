@@ -82,6 +82,13 @@ def load_conf():
     return conf
 
 
+
+def fsize(path):
+    try:
+        return os.path.getsize(path)
+    except OSError:   # renamed or removed meanwhile
+        return 0
+
 # shown on the page, so an automatic update can be seen
 with open(__file__, "rb") as _f:
     SCRIPT_VERSION = hashlib.sha256(_f.read()).hexdigest()[:8]
@@ -260,12 +267,6 @@ class Logger:
         self.pending_rows = []             # packets heard before the CSV header is known
         self.lock = threading.Lock()
         self.load_state()
-
-    def fsize(self, n):
-        try:
-            return os.path.getsize(os.path.join(self.dir, n))
-        except OSError:   # renamed or removed meanwhile
-            return 0
 
     def load_state(self):
         """Counters and the last time the station was heard go on across restarts of the logger."""
@@ -833,7 +834,7 @@ class Web:
             s = int(now - t)
             return f"{s} s ago" if s < 120 else (f"{s // 60} min ago" if s < 7200 else f"{s // 3600} h ago")
 
-        size = sum(self.fsize(n) for n in os.listdir(self.dir) if n.endswith((".csv", ".txt")))
+        size = sum(fsize(os.path.join(self.dir, n)) for n in os.listdir(self.dir) if n.endswith((".csv", ".txt")))
         days = sorted(n[8:18] for n in os.listdir(self.dir) if n.startswith("packets-") and n.endswith(".csv"))
         o = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
              f"<title>TinyGS logger</title><style>{PAGE_CSS}</style></head><body>"
