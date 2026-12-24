@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "b823f15",
+   "date": "2026-12-24",
+   "notes": "Console lines up to 1 KB reach the UDP logger whole (were cut at 256 B).",
+   "file": "firmware.bin",
+   "size": 1823424,
+   "sha256": "d88d2e29f085bec4c97b21ed7de46abd6d29053faa8b62bcad2ea17e8a22b078"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "ec9228d",
    "date": "2026-12-24",
-   "notes": "Logger (UDP): every packet and console line to a logger on the local network (Station options).",
-   "file": "firmware.bin",
+   "notes": "Older version: UDP logger (every packet and console line to a PVE/LXC logger).",
+   "file": "archive/fw-ec9228d.bin",
    "size": 1823424,
    "sha256": "7a3b907cc694c8ca551b7bc76e3d35dfb078114f397707a7621046572b0ba179"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-0540c4e.bin",
    "size": 1812096,
    "sha256": "4c9c16bcc3e5b3be3a52afe9e9a578a8c19c53bb3ffb1d24decc3760b25041c8"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "01b2489",
-   "date": "2026-12-21",
-   "notes": "Older version: day summary with filtered CRC errors, 32 rows.",
-   "file": "archive/fw-01b2489.bin",
-   "size": 1810960,
-   "sha256": "f3ee5d659110cb444f15ed0ac0e5b2a85039d2ed7d9f533b340e5969281ab658"
   }
  ]
 }
