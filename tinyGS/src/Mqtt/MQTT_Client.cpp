@@ -1041,7 +1041,7 @@ void MQTT_Client::restoreAssignment()
     Log::console(PSTR("Saved assignment %s not taken up after the restart: its pass is over"), sat);
     return;
   }
-  if (Options::get().horizonMask && Options::skipped(sat))
+  if (Options::skipped(sat))
   {
     Log::console(PSTR("Saved assignment %s not taken up after the restart: in \"Never switch to\" (Station options)"), sat);
     return;
@@ -1428,8 +1428,10 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       if (b && strlen(b) <= 84 && mbedtls_base64_decode(t, sizeof(t), &ol, (const unsigned char*)b, strlen(b)) == 0)
         otherSameName = otherOrbitSameName(t);
     }
-    // "Never switch to" (Station options): turned down and not kept for later
-    if (!forceTake && Options::get().horizonMask && status.radio_ready && !sameName && Options::skipped(newSat))
+    // "Never switch to" (Station options): turned down and not kept for later. Without a radio set up yet
+    // (start-up with no saved assignment) it is taken: listening to it beats listening to nothing, and its
+    // score is 0, so the next assignment the server sends replaces it.
+    if (!forceTake && status.radio_ready && !sameName && Options::skipped(newSat))
     {
       lastKeepMs = millis();   // a reset command from the server soon after this is not followed (see the reset command)
       static char lastSkip[25] = "";

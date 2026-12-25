@@ -63,7 +63,7 @@ namespace Options {
   bool crcFix1Bit();
   bool ledBlink();
   float satWeight(const char* sat);   // score factor for a satellite (tianqiWeight for Tianqi, 0 if skipped, else 1)
-  bool skipped(const char* sat);      // named in skipSats
+  bool skipped(const char* sat);      // named in skipSats, smart selection on
   void cleanSkip(const String& in, char* out, size_t n);   // "a, b ,c" -> "a, b, c", without characters unsafe in HTML
   bool ignoreServerReset();
   bool localFoff();

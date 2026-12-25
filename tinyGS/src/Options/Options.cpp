@@ -183,7 +183,7 @@ float Options::satWeight(const char* sat)
 bool Options::skipped(const char* sat)
 {
   const char* s = get().skipSats;
-  if (!sat || !sat[0] || !s[0]) return false;
+  if (!get().horizonMask || !sat || !sat[0] || !s[0]) return false;   // a part of the smart selection
   size_t n = strlen(sat);
   while (*s) {
     while (*s == ' ' || *s == ',') s++;
