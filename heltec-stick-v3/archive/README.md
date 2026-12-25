@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| fw-9dff02b.bin | 9dff02b | "Never switch to" list in Station options |
 | fw-b823f15.bin | b823f15 | Console lines up to 1 KB to the UDP logger |
 | fw-ec9228d.bin | ec9228d | UDP logger (every packet and console line to a PVE/LXC logger) |
 | 870d29e | 2026-12-24 | Noise floor per band, frequency offset hint, RX queue drained during downloads |

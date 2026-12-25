@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "0455d4c",
+    "date": "2026-12-25",
+    "notes": "\"Never switch to\" applies only with the smart selection on.",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "9dff02b",
     "date": "2026-12-25",
-    "notes": "Station options: \"Never switch to\" list (e.g. a silent satellite transmitter).",
-    "file": "firmware.bin"
+    "notes": "Older version: \"Never switch to\" list in Station options.",
+    "file": "archive/fw-9dff02b.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-22",
     "notes": "Older version: no Keeping line for an offer with nothing left in the sky.",
     "file": "archive/fw-e7a4e3e.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "8315baa",
-    "date": "2026-12-22",
-    "notes": "Older version: selection and console at the top, CPU speed 80/160/240 MHz.",
-    "file": "archive/fw-8315baa.bin"
   }
 ]

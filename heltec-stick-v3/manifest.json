@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "0455d4c",
+   "date": "2026-12-25",
+   "notes": "\"Never switch to\" applies only with the smart selection on.",
+   "file": "firmware.bin",
+   "size": 1825440,
+   "sha256": "660169f7a43e4936b586bb4a0f63c65042e93fea7a53b698ded34ed72371c576"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "9dff02b",
    "date": "2026-12-25",
-   "notes": "Station options: \"Never switch to\" list (e.g. a silent satellite transmitter).",
-   "file": "firmware.bin",
+   "notes": "Older version: \"Never switch to\" list in Station options.",
+   "file": "archive/fw-9dff02b.bin",
    "size": 1825408,
    "sha256": "440065207df017fe8c92bf572ba70936b0fea233d5ef3bbb54bbe9efb3246764"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-e7a4e3e.bin",
    "size": 1812032,
    "sha256": "dc80f95c4bdd620645e2f3de03f25dc923964a6bc716c78b0838f5dfeec84fdc"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "8315baa",
-   "date": "2026-12-22",
-   "notes": "Older version: selection and console at the top, CPU speed 80/160/240 MHz.",
-   "file": "archive/fw-8315baa.bin",
-   "size": 1812016,
-   "sha256": "42249cce1012b386858d6fa51dcd4ff83d3994f7ed2f69d5bbb724d5b41e062f"
   }
  ]
 }
