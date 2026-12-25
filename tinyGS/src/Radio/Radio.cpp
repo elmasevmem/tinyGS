@@ -1253,9 +1253,6 @@ int16_t Radio::remote_freq(char *payload, size_t payload_len)
 static float serverFreqOffset = 0;
 static bool serverFreqOffsetSet = false;
 
-// Tianqi packets (100 bytes) start EB Fx .. 10 and carry the satellite number in byte 7: 0x10 = Tianqi-16 ...
-// 0x28 = Tianqi-40. Checked against the names the TinyGS server gave 634 packets (all matched, no other
-// satellite's packet looked like this).
 // Packet LED: the board's LED (board template "led") lights for LED_MS when a packet is sent to TinyGS
 static const uint32_t LED_MS = 150;
 static int ledPin = -1;          // -1: not looked up yet, -2: the board has none
@@ -1286,13 +1283,26 @@ void Radio::ledTick()
   }
 }
 
+// Groups of satellites that the TinyGS server assigns under one name, named from the packet header:
+// - Tianqi packets (100 bytes) start EB Fx .. 10 and carry the satellite number in byte 7: 0x10 = Tianqi-16 ...
+//   0x28 = Tianqi-40. Checked against the names the TinyGS server gave 634 packets (all matched, no other
+//   satellite's packet looked like this).
+// - ET-001 (assigned as Surv-ET-001, 465.5 MHz): 60 byte frames, header "to" FE, "from" 1..26, identifier 0;
+//   from 1 = ET-001A, 2 = ET-001B, 4 = ET-001D as the TinyGS server names them (all 78 of its packets matched;
+//   3 = ET-001C by the same rule, not heard yet)
 const char* Radio::packetSat(const uint8_t* raw, size_t len, bool crcOk)
 {
   static char name[sizeof(status.modeminfo.satellite)];
   const char* sat = status.modeminfo.satellite;
-  if (crcOk && strncmp(sat, "Tianqi", 6) == 0 && len == 100 && raw[0] == 0xEB && (raw[1] & 0xF0) == 0xF0 && raw[3] == 0x10 &&
+  if (!crcOk)
+    return sat;
+  if (strncmp(sat, "Tianqi", 6) == 0 && len == 100 && raw[0] == 0xEB && (raw[1] & 0xF0) == 0xF0 && raw[3] == 0x10 &&
       raw[7] >= 1 && raw[7] <= 99) {
     snprintf(name, sizeof(name), "Tianqi-%u", (unsigned)raw[7]);
+    return name;
+  }
+  if (strstr(sat, "ET-001") && len == 60 && raw[0] == 0xFE && raw[1] >= 1 && raw[1] <= 26 && raw[2] == 0) {
+    snprintf(name, sizeof(name), "ET-001%c", 'A' + raw[1] - 1);
     return name;
   }
   return sat;
