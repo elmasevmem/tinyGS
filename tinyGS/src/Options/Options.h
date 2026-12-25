@@ -36,9 +36,10 @@ namespace Options {
     uint8_t dirWeight[8] = {85, 50, 35, 10, 5, 5, 10, 100};
     int8_t  fullEl = 90;
     int8_t  minEl = 3;
-    // FSK satellites: nothing counts below this elevation. At TA8WTF 1 of 47 FSK packets below 15 deg had a
-    // good CRC (LoRa: 95 of 171), as FSK needs a stronger signal than LoRa, which decodes below the noise.
-    int8_t  fskMinEl = 15;
+    // FSK satellites: nothing counts below this elevation. At TA8WTF (9-25 Dec, not Tianqi) 13 of 41 FSK
+    // packets below 10 deg had a good CRC, 49 of 138 at 10-15 deg, 59 % from 15 deg up (LoRa: 64 %, 69 %, 81 %):
+    // FSK needs a stronger signal than LoRa, which decodes below the noise, and few FSK packets come in that low.
+    int8_t  fskMinEl = 10;
     // Frequency offset: the TinyGS server sends one for the station (MQTT "foff"); when localFoff is on,
     // foffHz is used instead (crystal error of this board, measured by comparing packets with other stations)
     bool    localFoff = false;
