@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "9dff02b",
+    "date": "2026-12-25",
+    "notes": "Station options: \"Never switch to\" list (e.g. a silent satellite transmitter).",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "b823f15",
     "date": "2026-12-24",
-    "notes": "Console lines up to 1 KB reach the UDP logger whole (were cut at 256 B).",
-    "file": "firmware.bin"
+    "notes": "Older version: console lines up to 1 KB to the UDP logger.",
+    "file": "archive/fw-b823f15.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-22",
     "notes": "Older version: selection and console at the top, CPU speed 80/160/240 MHz.",
     "file": "archive/fw-8315baa.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "0540c4e",
-    "date": "2026-12-22",
-    "notes": "Older version: day summary with Today/Yesterday buttons and More, 64 satellites.",
-    "file": "archive/fw-0540c4e.bin"
   }
 ]

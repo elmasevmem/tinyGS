@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "9dff02b",
+   "date": "2026-12-25",
+   "notes": "Station options: \"Never switch to\" list (e.g. a silent satellite transmitter).",
+   "file": "firmware.bin",
+   "size": 1825408,
+   "sha256": "440065207df017fe8c92bf572ba70936b0fea233d5ef3bbb54bbe9efb3246764"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "b823f15",
    "date": "2026-12-24",
-   "notes": "Console lines up to 1 KB reach the UDP logger whole (were cut at 256 B).",
-   "file": "firmware.bin",
+   "notes": "Older version: console lines up to 1 KB to the UDP logger.",
+   "file": "archive/fw-b823f15.bin",
    "size": 1823424,
    "sha256": "d88d2e29f085bec4c97b21ed7de46abd6d29053faa8b62bcad2ea17e8a22b078"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-8315baa.bin",
    "size": 1812016,
    "sha256": "42249cce1012b386858d6fa51dcd4ff83d3994f7ed2f69d5bbb724d5b41e062f"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "0540c4e",
-   "date": "2026-12-22",
-   "notes": "Older version: day summary with Today/Yesterday buttons and More, 64 satellites.",
-   "file": "archive/fw-0540c4e.bin",
-   "size": 1812096,
-   "sha256": "4c9c16bcc3e5b3be3a52afe9e9a578a8c19c53bb3ffb1d24decc3760b25041c8"
   }
  ]
 }

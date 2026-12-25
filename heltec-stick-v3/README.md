@@ -1,6 +1,6 @@
 # Heltec Wireless Stick V3
 
-Built from branch `heltec-stick-v3`, commit `b823f15`, env `heltec-stick-v3` (8 MB partition table). Test build: not yet tried on the board.
+Built from branch `heltec-stick-v3`, commit `9dff02b`, env `heltec-stick-v3` (8 MB partition table). Test build: not yet tried on the board.
 
 First install over USB (erases the board):
 
