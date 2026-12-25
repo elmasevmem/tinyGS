@@ -105,6 +105,7 @@ class Store:
         self.cols = None
         self.pkt_keys = {}                 # day -> set of (time_utc, raw_hex)
         self.con_keys = {}                 # day -> set of lines (only lines with a time stamp)
+        self.con_last = {}                 # day -> newest time stamp in its file
         self.last_pkt_time = 0.0           # epoch of the newest packet stored
 
     # ---- packets ----
@@ -214,8 +215,10 @@ class Store:
 
     # ---- console ----
     def add_console(self, lines, live):
-        """Live lines are all kept; lines fetched from the station only if they carry a time stamp and are new."""
+        """Live lines are all kept; lines fetched from the station only if they carry a time stamp and are new.
+        Fetched lines older than the day file's newest line are put in their place by time, not at the end."""
         n = 0
+        late = {}                                   # day -> fetched lines that belong before the end of the file
         with self.lock:
             for line in lines:
                 line = line.rstrip("\r\n")
@@ -233,10 +236,57 @@ class Store:
                     if line in keys:
                         continue
                     keys.add(line)
+                    ts = line[:19]
+                    if not live and ts < self.con_last.get(day, ""):
+                        late.setdefault(day, []).append(line)
+                        n += 1
+                        continue
+                    self.con_last[day] = max(ts, self.con_last.get(day, ""))
                 with open(os.path.join(self.dir, f"console-{day}.txt"), "a", encoding="utf-8") as f:
                     f.write(line + "\n")
                 n += 1
+            for day, new in late.items():
+                self._insert_console(day, new)
         return n
+
+    def _sort_console(self, p, lines):
+        """Order a day file by time; start-up lines without a time stamp go with the next line that has one."""
+        groups, held = [], []
+        for line in lines:
+            if CONSOLE_TIME.match(line):
+                groups.append((line[:19], held + [line]))
+                held = []
+            else:
+                held.append(line)
+        groups.sort(key=lambda g: g[0])   # stable
+        out = [l for _, g in groups for l in g] + held
+        fd, tmp = tempfile.mkstemp(dir=self.dir, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(out) + "\n")
+        os.replace(tmp, p)
+
+    def _insert_console(self, day, new):
+        """Merge lines into the day file by time; lines without a time stamp (start-up lines) stay just before
+        the next line that has one."""
+        p = os.path.join(self.dir, f"console-{day}.txt")
+        with open(p, encoding="utf-8", errors="replace") as f:
+            old = f.read().splitlines()
+        new = sorted(new, key=lambda l: l[:19])   # stable: lines of the same second keep their order
+        out, i, held = [], 0, []
+        for line in old:
+            if not CONSOLE_TIME.match(line):
+                held.append(line)
+                continue
+            while i < len(new) and new[i][:19] < line[:19]:
+                out.append(new[i])
+                i += 1
+            out += held + [line]
+            held = []
+        out += new[i:] + held
+        fd, tmp = tempfile.mkstemp(dir=self.dir, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(out) + "\n")
+        os.replace(tmp, p)
 
     def _load_con_day(self, day):
         if day not in self.con_keys:
@@ -244,10 +294,16 @@ class Store:
             p = os.path.join(self.dir, f"console-{day}.txt")
             if os.path.exists(p):
                 with open(p, encoding="utf-8", errors="replace") as f:
-                    keys = {l.rstrip("\n") for l in f if CONSOLE_TIME.match(l)}
+                    lines = f.read().splitlines()
+                stamps = [l[:19] for l in lines if CONSOLE_TIME.match(l)]
+                if any(a > b for a, b in zip(stamps, stamps[1:])):
+                    self._sort_console(p, lines)   # written out of order by an older logger
+                keys = {l for l in lines if CONSOLE_TIME.match(l)}
+            self.con_last[day] = max((k[:19] for k in keys), default="")
             self.con_keys[day] = keys
             for old in sorted(self.con_keys)[:-3]:   # keep the keys of the last 3 days in memory
                 del self.con_keys[old]
+                self.con_last.pop(old, None)
         return self.con_keys[day]
 
 
