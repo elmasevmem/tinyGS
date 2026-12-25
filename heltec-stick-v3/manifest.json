@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "f3c4283",
+   "date": "2026-12-25",
+   "notes": "Web console: lines written at the same time no longer get mixed.",
+   "file": "firmware.bin",
+   "size": 1825632,
+   "sha256": "08dc44473437a906b7c09b3017f5b463a75a9d6a08436e5cd8834b2a70e0a8ac"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "0455d4c",
    "date": "2026-12-25",
-   "notes": "\"Never switch to\" applies only with the smart selection on.",
-   "file": "firmware.bin",
+   "notes": "Older version: \"Never switch to\" only with the smart selection on.",
+   "file": "archive/fw-0455d4c.bin",
    "size": 1825440,
    "sha256": "660169f7a43e4936b586bb4a0f63c65042e93fea7a53b698ded34ed72371c576"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-11e3367.bin",
    "size": 1812704,
    "sha256": "b8421c20152869bd5da5056af42d7b4c48ee4567b88ff0ee34abaccb1c189d0e"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "e7a4e3e",
-   "date": "2026-12-22",
-   "notes": "Older version: no Keeping line for an offer with nothing left in the sky.",
-   "file": "archive/fw-e7a4e3e.bin",
-   "size": 1812032,
-   "sha256": "dc80f95c4bdd620645e2f3de03f25dc923964a6bc716c78b0838f5dfeec84fdc"
   }
  ]
 }

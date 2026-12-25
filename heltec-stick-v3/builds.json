@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "f3c4283",
+    "date": "2026-12-25",
+    "notes": "Web console: lines written at the same time no longer get mixed.",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "0455d4c",
     "date": "2026-12-25",
-    "notes": "\"Never switch to\" applies only with the smart selection on.",
-    "file": "firmware.bin"
+    "notes": "Older version: \"Never switch to\" only with the smart selection on.",
+    "file": "archive/fw-0455d4c.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-23",
     "notes": "Older version: Doppler retune waits for a packet being received.",
     "file": "archive/fw-11e3367.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "e7a4e3e",
-    "date": "2026-12-22",
-    "notes": "Older version: no Keeping line for an offer with nothing left in the sky.",
-    "file": "archive/fw-e7a4e3e.bin"
   }
 ]
