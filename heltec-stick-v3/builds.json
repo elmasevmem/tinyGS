@@ -2,9 +2,9 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
-    "commit": "7c28a40",
+    "commit": "0630cf9",
     "date": "2026-12-25",
-    "notes": "Smart selection: FSK satellites count only from 15 deg up (Station options).",
+    "notes": "Smart selection: FSK satellites count only from 10 deg up (Station options).",
     "file": "firmware.bin"
   },
   {
