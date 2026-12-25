@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| fw-0630cf9.bin | 0630cf9 | FSK satellites count only from 10 deg up |
 | fw-f3c4283.bin | f3c4283 | Web console lines no longer mixed |
 | fw-0455d4c.bin | 0455d4c | "Never switch to" only with the smart selection on |
 | fw-9dff02b.bin | 9dff02b | "Never switch to" list in Station options |

@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "527942d",
+    "date": "2026-12-25",
+    "notes": "ET-001 packets named by satellite (ET-001A, B, D), as Tianqi.",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "0630cf9",
     "date": "2026-12-25",
-    "notes": "Smart selection: FSK satellites count only from 10 deg up (Station options).",
-    "file": "firmware.bin"
+    "notes": "Older version: FSK satellites count only from 10 deg up.",
+    "file": "archive/fw-0630cf9.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-24",
     "notes": "Older version: noise floor per band, frequency offset hint.",
     "file": "archive/fw-870d29e.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "16d355d",
-    "date": "2026-12-23",
-    "notes": "Older version: Doppler retune line written when the satellite changes, also to a LoRa satellite.",
-    "file": "archive/fw-16d355d.bin"
   }
 ]
