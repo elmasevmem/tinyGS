@@ -831,12 +831,12 @@ static bool betterPass(int curLeft, float curScore, int newLeft, float newScore,
 
 // Score of the new pass that switching now gains over taking it when the current pass ends (curEnd minutes from
 // now): the whole score minus what is still left of it from then on. weight: the new satellite's score factor.
-static float switchGain(const uint8_t* newTle, float newScore, int curEnd, float weight)
+static float switchGain(const uint8_t* newTle, float newScore, int curEnd, float weight, bool fsk)
 {
   if (curEnd <= 0)
     return newScore;
   float later = 0;
-  Radio::minutesInView(newTle, 15, &later, nullptr, nullptr, curEnd);
+  Radio::minutesInView(newTle, 15, &later, nullptr, nullptr, curEnd, nullptr, fsk);
   float g = newScore - later * weight;
   return g < 0 ? 0 : g;
 }
@@ -848,6 +848,7 @@ struct RejectedAssignment
   char sat[25];
   uint32_t at;      // millis() when it was turned down, 0 = empty
   uint16_t len;
+  bool fsk;         // an FSK assignment (minimum elevation for FSK)
   uint8_t payload[1024];
 };
 static RejectedAssignment rejected[8];
@@ -873,6 +874,22 @@ static char pendingTakeSat[25] = "";
 static bool pendingAuto = false;
 static const uint32_t REJECTED_MAX_AGE_MS = 20 * 60 * 1000;
 
+static bool isFsk(const char* mode) { return mode && strcmp(mode, "FSK") == 0; }
+static bool curFsk() { return isFsk(status.modeminfo.modem_mode); }
+
+// "mode":"FSK" in an assignment payload, without parsing it
+static bool payloadFsk(const uint8_t* p, unsigned int len)
+{
+  static const char key[] = "\"mode\"";
+  for (unsigned int i = 0; i + sizeof(key) - 1 < len; i++) {
+    if (memcmp(p + i, key, sizeof(key) - 1) != 0) continue;
+    unsigned int j = i + sizeof(key) - 1;
+    while (j < len && (p[j] == ' ' || p[j] == ':' || p[j] == '"')) j++;
+    return j + 3 <= len && memcmp(p + j, "FSK", 3) == 0;
+  }
+  return false;
+}
+
 static void rememberRejected(const char* sat, const uint8_t* payload, unsigned int length)
 {
   if (length > sizeof(rejected[0].payload))
@@ -887,6 +904,7 @@ static void rememberRejected(const char* sat, const uint8_t* payload, unsigned i
   slot->sat[sizeof(slot->sat) - 1] = 0;
   memcpy(slot->payload, payload, length);
   slot->len = length;
+  slot->fsk = payloadFsk(payload, length);
   slot->at = millis() | 1;
 }
 
@@ -916,7 +934,7 @@ static void selectionEntry(String& out, const char* sat, const char* mode, float
   int16_t path[16][2];
   int n = 0;
   float score = 0;
-  int left = Radio::minutesInView(tle, 15, &score, path, &n);
+  int left = Radio::minutesInView(tle, 15, &score, path, &n, 0, nullptr, isFsk(mode));
   score *= Options::satWeight(sat);
   double az = 0, el = 0;
   bool pos = Radio::positionNow(tle, az, el);
@@ -947,7 +965,7 @@ void MQTT_Client::selectionJson(String& out)
   bool curKnown = status.modeminfo.tle[0] != 0;
   int curEnd = 0;   // when the current pass ends (minutes), for the switch gain of each turned-down pass
   if (curKnown)
-    Radio::minutesInView(status.modeminfo.tle, 15, nullptr, nullptr, nullptr, 0, &curEnd);
+    Radio::minutesInView(status.modeminfo.tle, 15, nullptr, nullptr, nullptr, 0, &curEnd, curFsk());
   if (status.modeminfo.satellite[0] && strcmp(status.modeminfo.satellite, "Waiting") != 0) {
     selectionEntry(out, status.modeminfo.satellite, status.modeminfo.modem_mode, status.modeminfo.frequency,
                    status.modeminfo.tle, -1, &curLeft, &curScore);
@@ -974,7 +992,7 @@ void MQTT_Client::selectionJson(String& out)
     int left = 0;
     float score = 0;
     selectionEntry(items[i], r.sat, doc["mode"] | "", doc["freq"] | 0.0f, tle, (millis() - r.at) / 1000, &left, &score);
-    float gain = switchGain(tle, score, curEnd, Options::satWeight(r.sat));
+    float gain = switchGain(tle, score, curEnd, Options::satWeight(r.sat), r.fsk);
     take[i] = !manualHold && left > 0 && !Options::skipped(r.sat) && (!curKnown || betterPass(curLeft, curScore, left, score, gain));
     // the same choice as retakeRejected(): among those worth switching to, the most lost by waiting
     if (take[i] && (takeI < 0 || gain > takeGain)) { takeGain = gain; takeI = i; }
@@ -1032,7 +1050,7 @@ void MQTT_Client::restoreAssignment()
   if (!b64 || strlen(b64) > 84 || mbedtls_base64_decode(tle, sizeof(tle), &outLen, (const unsigned char*)b64, strlen(b64)) != 0)
     return;
   float score = 0;
-  int left = Radio::minutesInView(tle, 15, &score);
+  int left = Radio::minutesInView(tle, 15, &score, nullptr, nullptr, 0, nullptr, isFsk(doc["mode"] | ""));
   score *= Options::satWeight(sat);   // as in the Keeping / Switching lines
   double az = 0, el = -90;
   Radio::positionNow(tle, az, el);
@@ -1166,7 +1184,7 @@ void MQTT_Client::retakeRejected()
     return;
   float curScore = 0;
   int curEnd = 0;
-  int curLeft = status.modeminfo.tle[0] != 0 ? Radio::minutesInView(status.modeminfo.tle, 15, &curScore, nullptr, nullptr, 0, &curEnd) : 0;
+  int curLeft = status.modeminfo.tle[0] != 0 ? Radio::minutesInView(status.modeminfo.tle, 15, &curScore, nullptr, nullptr, 0, &curEnd, curFsk()) : 0;
   curScore *= Options::satWeight(status.modeminfo.satellite);
   // Among the turned-down passes that are worth switching to now, the one waiting would lose most of (a just
   // rising pass with the highest score is not worth it and must not keep a better candidate waiting)
@@ -1180,11 +1198,11 @@ void MQTT_Client::retakeRejected()
     if (r.at == 0 || !rejectedTle(r, tle))
       continue;
     float score = 0;
-    int left = Radio::minutesInView(tle, 15, &score);
+    int left = Radio::minutesInView(tle, 15, &score, nullptr, nullptr, 0, nullptr, r.fsk);
     score *= Options::satWeight(r.sat);
     if (left <= 0 || Options::skipped(r.sat))
       continue;
-    float gain = switchGain(tle, score, curEnd, Options::satWeight(r.sat));
+    float gain = switchGain(tle, score, curEnd, Options::satWeight(r.sat), r.fsk);
     if (curKnown && !betterPass(curLeft, curScore, left, score, gain))
       continue;
     if (gain > bestGain || (gain == bestGain && score > bestScore)) { best = &r; bestLeft = left; bestScore = score; bestGain = gain; }
@@ -1466,7 +1484,7 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
     {
       float curScore = 0, newScore = 0;
       int curEnd = 0;
-      int curLeft = Radio::minutesInView(status.modeminfo.tle, 15, &curScore, nullptr, nullptr, 0, &curEnd);
+      int curLeft = Radio::minutesInView(status.modeminfo.tle, 15, &curScore, nullptr, nullptr, 0, &curEnd, curFsk());
       curScore *= Options::satWeight(status.modeminfo.satellite);
       uint8_t newTle[64] = {0};
       double naz = 0, nel = -90;
@@ -1476,12 +1494,13 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       if (b64 && strlen(b64) <= 84 &&
           mbedtls_base64_decode(newTle, sizeof(newTle), &outLen, (const unsigned char*)b64, strlen(b64)) == 0)
         newKnown = Radio::positionNow(newTle, naz, nel);
-      int newLeft = newKnown ? Radio::minutesInView(newTle, 15, &newScore) : 0;
+      bool newFsk = isFsk(doc["mode"] | "");
+      int newLeft = newKnown ? Radio::minutesInView(newTle, 15, &newScore, nullptr, nullptr, 0, nullptr, newFsk) : 0;
       newScore *= Options::satWeight(newSat);
       char newLabel[40];
       snprintf(newLabel, sizeof(newLabel), "%s%s", otherSameName ? "another " : "", newSat);
       // without orbit data the new pass cannot be judged: take it only when the current one is over
-      float newGain = newKnown ? switchGain(newTle, newScore, curEnd, Options::satWeight(newSat)) : 0;
+      float newGain = newKnown ? switchGain(newTle, newScore, curEnd, Options::satWeight(newSat), newFsk) : 0;
       bool take = newKnown ? betterPass(curLeft, curScore, newLeft, newScore, newGain) : curScore <= 0.05f;
       if (take)
       {

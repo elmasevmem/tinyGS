@@ -192,7 +192,7 @@ bool Radio::positionNow(const uint8_t* tle, double& az, double& el)
 }
 
 int Radio::minutesInView(const uint8_t* tle, int maxMinutes, float* score, int16_t (*path)[2], int* pathLen,
-                         int startMinute, int* endMinute)
+                         int startMinute, int* endMinute, bool fsk)
 {
   if (score) *score = 0;
   if (pathLen) *pathLen = 0;
@@ -219,6 +219,7 @@ int Radio::minutesInView(const uint8_t* tle, int maxMinutes, float* score, int16
     if (el > 0) up = true;
     else if (up || k >= 3) break;
     float w = Options::skyWeight(az, el);
+    if (fsk && el < Options::get().fskMinEl) w = 0;   // FSK packets low in the sky hardly ever come in whole
     // the end of the pass is the end of its open sky (weight 50 % or more): a satellite that goes on behind the
     // building in a low weight direction is not worth staying for
     if (endMinute && el > 0 && w >= 0.5f) *endMinute = k + 1;

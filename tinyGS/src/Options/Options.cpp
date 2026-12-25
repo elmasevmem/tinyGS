@@ -36,6 +36,7 @@ void Options::load()
     p.getBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
   v.fullEl = p.getChar("fullel", d.fullEl);
   v.minEl = p.getChar("minel", d.minEl);
+  v.fskMinEl = p.getChar("fskminel", d.fskMinEl);
   v.localFoff = p.getBool("foffon", d.localFoff);
   v.foffHz = p.getShort("foffhz", d.foffHz);
   v.batScale = p.getFloat("batscale", d.batScale);
@@ -66,6 +67,7 @@ void Options::save(const Values& nv)
     p.putBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
     p.putChar("fullel", v.fullEl);
     p.putChar("minel", v.minEl);
+    p.putChar("fskminel", v.fskMinEl);
     p.putBool("foffon", v.localFoff);
     p.putShort("foffhz", v.foffHz);
     p.putFloat("batscale", v.batScale);
@@ -98,9 +100,9 @@ void Options::save(const Values& nv)
   if (v.udpIp)
     Log::console(PSTR("Logger (UDP): every packet and console line to %s"), udpText().c_str());
   if (v.horizonMask)
-    Log::console(PSTR("Smart satellite selection: sky N %u NE %u E %u SE %u S %u SW %u W %u NW %u %%, all directions full from %d deg, nothing below %d deg"),
+    Log::console(PSTR("Smart satellite selection: sky N %u NE %u E %u SE %u S %u SW %u W %u NW %u %%, all directions full from %d deg, nothing below %d deg (FSK: %d deg)"),
                  v.dirWeight[0], v.dirWeight[1], v.dirWeight[2], v.dirWeight[3], v.dirWeight[4], v.dirWeight[5],
-                 v.dirWeight[6], v.dirWeight[7], v.fullEl, v.minEl);
+                 v.dirWeight[6], v.dirWeight[7], v.fullEl, v.minEl, v.fskMinEl);
   if (v.horizonMask && v.tianqiWeight != 100)
     Log::console(PSTR("Smart satellite selection: Tianqi satellites score x %.2f"), v.tianqiWeight / 100.0f);
   if (v.horizonMask && v.skipSats[0])

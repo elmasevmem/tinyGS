@@ -76,8 +76,10 @@ public:
   // startMinute: count and score only from this minute on (the rest of a pass after another one ends)
   // endMinute (optional): the minute after the last one in the open sky (weight 50 % or more); without such a
   // minute, after the last one with any weight; 0 if none
+  // fsk: an FSK satellite: nothing counts below the FSK minimum elevation (Station options)
   static int minutesInView(const uint8_t* tle, int maxMinutes = 15, float* score = nullptr,
-                           int16_t (*path)[2] = nullptr, int* pathLen = nullptr, int startMinute = 0, int* endMinute = nullptr);
+                           int16_t (*path)[2] = nullptr, int* pathLen = nullptr, int startMinute = 0, int* endMinute = nullptr,
+                           bool fsk = false);
   float dopplerTolerance();      // Hz: retune when the Doppler shift has moved more than this
   uint32_t tleRefreshMs();       // how often loop() recomputes the satellite position and Doppler
   void tle(bool retune = true);   // retune=false: only compute the Doppler correction, the caller configures the radio

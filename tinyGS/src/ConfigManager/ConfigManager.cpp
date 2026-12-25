@@ -872,7 +872,7 @@ void ConfigManager::handleOptions()
                ",\"mask\":" + String(o.horizonMask) + ",\"noreset\":" + String(o.ignoreServerReset) + ",\"dw\":[";
     for (int i = 0; i < 8; i++)
       j += String(i ? "," : "") + o.dirWeight[i];
-    j += "],\"fullel\":" + String(o.fullEl) + ",\"minel\":" + String(o.minEl) + ",\"tqw\":" + String(o.tianqiWeight) +
+    j += "],\"fullel\":" + String(o.fullEl) + ",\"minel\":" + String(o.minEl) + ",\"fskminel\":" + String(o.fskMinEl) + ",\"tqw\":" + String(o.tianqiWeight) +
          ",\"foffon\":" + String(o.localFoff) + ",\"foffhz\":" + String(o.foffHz) + ",\"batscale\":" + String(o.batScale, 4) +
          ",\"udplog\":\"" + Options::udpText() + "\",\"skip\":\"" + String(o.skipSats) + "\"}\n";
     char name[80];
@@ -908,6 +908,7 @@ void ConfigManager::handleOptions()
         for (int i = 0; i < 8; i++) v.dirWeight[i] = constrain(dw[i].as<int>(), 0, 100);
       if (doc.containsKey("fullel")) v.fullEl = constrain(doc["fullel"].as<int>(), 15, 90);
       if (doc.containsKey("minel")) v.minEl = constrain(doc["minel"].as<int>(), 0, 30);
+      if (doc.containsKey("fskminel")) v.fskMinEl = constrain(doc["fskminel"].as<int>(), 0, 45);
       if (doc.containsKey("tqw")) v.tianqiWeight = constrain(doc["tqw"].as<int>(), 0, 200);
       if (doc.containsKey("foffhz")) v.foffHz = constrain(doc["foffhz"].as<int>(), -20000, 20000);
       if (doc.containsKey("skip")) Options::cleanSkip(String((const char*)(doc["skip"] | "")), v.skipSats, sizeof(v.skipSats));
@@ -946,6 +947,7 @@ void ConfigManager::handleOptions()
     }
     if (server.hasArg("fullel")) v.fullEl = constrain(server.arg("fullel").toInt(), 15, 90);
     if (server.hasArg("minel")) v.minEl = constrain(server.arg("minel").toInt(), 0, 30);
+    if (server.hasArg("fskminel")) v.fskMinEl = constrain(server.arg("fskminel").toInt(), 0, 45);
     if (server.hasArg("tqw")) { String w = server.arg("tqw"); w.replace(',', '.'); v.tianqiWeight = constrain(lroundf(w.toFloat() * 100), 0, 200); }
     if (server.hasArg("skip")) Options::cleanSkip(server.arg("skip"), v.skipSats, sizeof(v.skipSats));
     v.localFoff = server.hasArg("foffon");
@@ -1043,7 +1045,8 @@ void ConfigManager::handleOptions()
            F("' min='0' max='100' value='") + o.dirWeight[i] + F("'>%</span>");
     s += F("<br>All directions count as open from <input class='mi' type='number' name='fullel' min='15' max='90' value='");
     s += String(o.fullEl) + F("'>&deg; elevation (rising over the 15&deg; below it), nothing counts below <input class='mi' type='number' name='minel' min='0' max='30' value='");
-    s += String(o.minEl) + F("'>&deg;.</div>");
+    s += String(o.minEl) + F("'>&deg;; for FSK satellites nothing below <input class='mi' type='number' name='fskminel' min='0' max='45' value='");
+    s += String(o.fskMinEl) + F("'>&deg; (FSK packets low in the sky seldom come in whole; LoRa decodes below the noise).</div>");
     s += F("<div class='h'>Tianqi satellites: score &times; <input class='mi' type='text' inputmode='decimal' name='tqw' value='");
     s += String(o.tianqiWeight / 100.0f, 2) + F("'> (0 to 2; 1 = as any satellite). The Tianqi constellation is nearly always in view and scores high, so other satellites (FSK ones too) are seldom listened to. Below 1 other passes win more often; Tianqi is still taken when nothing else is in view. Fewer packets may come in, as Tianqi sends often.</div>");
     s += F("<div class='h'>Never switch to: <input class='mi' style='width:14em !important' type='text' name='skip' maxlength='63' placeholder='names, comma separated' value='");
