@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| fw-f3c4283.bin | f3c4283 | Web console lines no longer mixed |
 | fw-0455d4c.bin | 0455d4c | "Never switch to" only with the smart selection on |
 | fw-9dff02b.bin | 9dff02b | "Never switch to" list in Station options |
 | fw-b823f15.bin | b823f15 | Console lines up to 1 KB to the UDP logger |

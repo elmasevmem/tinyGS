@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "7c28a40",
+    "date": "2026-12-25",
+    "notes": "Smart selection: FSK satellites count only from 15 deg up (Station options).",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "f3c4283",
     "date": "2026-12-25",
-    "notes": "Web console: lines written at the same time no longer get mixed.",
-    "file": "firmware.bin"
+    "notes": "Older version: web console lines no longer mixed.",
+    "file": "archive/fw-f3c4283.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-23",
     "notes": "Older version: Doppler retune line written when the satellite changes, also to a LoRa satellite.",
     "file": "archive/fw-16d355d.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "11e3367",
-    "date": "2026-12-23",
-    "notes": "Older version: Doppler retune waits for a packet being received.",
-    "file": "archive/fw-11e3367.bin"
   }
 ]
