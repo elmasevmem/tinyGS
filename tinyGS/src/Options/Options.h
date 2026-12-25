@@ -26,6 +26,9 @@ namespace Options {
     // Tianqi satellites: their pass scores are multiplied by tianqiWeight/100 (100 = as any satellite). The
     // constellation is nearly always in view and scores high, so other satellites are seldom listened to.
     uint16_t tianqiWeight = 100;
+    // satellites the smart selection never switches to (comma separated names, e.g. a silent transmitter);
+    // the server's assignment to one of them is turned down, "Listen" on the web page still works
+    char skipSats[64] = "";
     // MQTT "reset" commands from the TinyGS server are logged and never followed (see MQTT_Client)
     bool  ignoreServerReset = false;
     // defaults from TA8WTF's packets (antenna in a north facing window): packets per satellite-minute in each
@@ -59,7 +62,9 @@ namespace Options {
   bool fineFskDoppler();
   bool crcFix1Bit();
   bool ledBlink();
-  float satWeight(const char* sat);   // score factor for a satellite (tianqiWeight for Tianqi, else 1)
+  float satWeight(const char* sat);   // score factor for a satellite (tianqiWeight for Tianqi, 0 if skipped, else 1)
+  bool skipped(const char* sat);      // named in skipSats
+  void cleanSkip(const String& in, char* out, size_t n);   // "a, b ,c" -> "a, b, c", without characters unsafe in HTML
   bool ignoreServerReset();
   bool localFoff();
   int foffHz();

@@ -28,6 +28,7 @@ void Options::load()
   v.ledBlink = p.getBool("ledb", d.ledBlink);
   v.horizonMask = p.getBool("mask", d.horizonMask);
   v.tianqiWeight = p.getUShort("tqw", d.tianqiWeight);
+  p.getString("skipsats", v.skipSats, sizeof(v.skipSats));
   v.ignoreServerReset = p.getBool("noreset", d.ignoreServerReset);
   // the earlier open sky sector settings (maskfrom/maskto/maskelo/maskelx) are replaced by the direction
   // weights; until these are saved the defaults apply
@@ -60,6 +61,7 @@ void Options::save(const Values& nv)
     p.putBool("ledb", v.ledBlink);
     p.putBool("mask", v.horizonMask);
     p.putUShort("tqw", v.tianqiWeight);
+    p.putString("skipsats", v.skipSats);
     p.putBool("noreset", v.ignoreServerReset);
     p.putBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
     p.putChar("fullel", v.fullEl);
@@ -101,7 +103,9 @@ void Options::save(const Values& nv)
                  v.dirWeight[6], v.dirWeight[7], v.fullEl, v.minEl);
   if (v.horizonMask && v.tianqiWeight != 100)
     Log::console(PSTR("Smart satellite selection: Tianqi satellites score x %.2f"), v.tianqiWeight / 100.0f);
-  else
+  if (v.horizonMask && v.skipSats[0])
+    Log::console(PSTR("Smart satellite selection: never switching to %s"), v.skipSats);
+  if (!v.horizonMask)
     Log::console(PSTR("Smart satellite selection: off"));
 }
 
@@ -170,7 +174,46 @@ bool Options::fineFskDoppler() { return get().fineFskDoppler; }
 bool Options::crcFix1Bit()     { return get().crcFix1Bit; }
 bool Options::ledBlink()       { return get().ledBlink; }
 bool Options::ignoreServerReset() { return get().ignoreServerReset; }
-float Options::satWeight(const char* sat) { return (sat && strncmp(sat, "Tianqi", 6) == 0) ? get().tianqiWeight / 100.0f : 1.0f; }
+float Options::satWeight(const char* sat)
+{
+  if (skipped(sat)) return 0;
+  return (sat && strncmp(sat, "Tianqi", 6) == 0) ? get().tianqiWeight / 100.0f : 1.0f;
+}
+
+bool Options::skipped(const char* sat)
+{
+  const char* s = get().skipSats;
+  if (!sat || !sat[0] || !s[0]) return false;
+  size_t n = strlen(sat);
+  while (*s) {
+    while (*s == ' ' || *s == ',') s++;
+    const char* e = s;
+    while (*e && *e != ',') e++;
+    const char* t = e;
+    while (t > s && t[-1] == ' ') t--;
+    if ((size_t)(t - s) == n && strncasecmp(s, sat, n) == 0) return true;
+    s = e;
+  }
+  return false;
+}
+
+void Options::cleanSkip(const String& in, char* out, size_t n)
+{
+  String r;
+  int from = 0;
+  while (from <= (int)in.length()) {
+    int c = in.indexOf(',', from);
+    if (c < 0) c = in.length();
+    String name = in.substring(from, c);
+    name.trim();
+    String safe;
+    for (size_t i = 0; i < name.length(); i++)
+      if ((uint8_t)name[i] >= 32 && !strchr("<>\"'&\\", name[i])) safe += name[i];
+    if (safe.length() && r.length() + safe.length() + 2 < n) r += (r.length() ? ", " : "") + safe;
+    from = c + 1;
+  }
+  strlcpy(out, r.c_str(), n);
+}
 bool Options::localFoff()      { return get().localFoff; }
 int  Options::foffHz()         { return get().foffHz; }
 uint32_t Options::udpIp()      { return get().udpIp; }

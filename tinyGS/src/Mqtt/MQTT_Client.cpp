@@ -975,7 +975,7 @@ void MQTT_Client::selectionJson(String& out)
     float score = 0;
     selectionEntry(items[i], r.sat, doc["mode"] | "", doc["freq"] | 0.0f, tle, (millis() - r.at) / 1000, &left, &score);
     float gain = switchGain(tle, score, curEnd, Options::satWeight(r.sat));
-    take[i] = !manualHold && left > 0 && (!curKnown || betterPass(curLeft, curScore, left, score, gain));
+    take[i] = !manualHold && left > 0 && !Options::skipped(r.sat) && (!curKnown || betterPass(curLeft, curScore, left, score, gain));
     // the same choice as retakeRejected(): among those worth switching to, the most lost by waiting
     if (take[i] && (takeI < 0 || gain > takeGain)) { takeGain = gain; takeI = i; }
     if (left > 0 && score > bestScore) { bestScore = score; bestI = i; }
@@ -1039,6 +1039,11 @@ void MQTT_Client::restoreAssignment()
   if (el < 0 && left <= 0)
   {
     Log::console(PSTR("Saved assignment %s not taken up after the restart: its pass is over"), sat);
+    return;
+  }
+  if (Options::get().horizonMask && Options::skipped(sat))
+  {
+    Log::console(PSTR("Saved assignment %s not taken up after the restart: in \"Never switch to\" (Station options)"), sat);
     return;
   }
   Log::console(PSTR("Going on with %s after the restart (az %.0f, el %.0f, %d min / score %.1f left this pass)"),
@@ -1177,7 +1182,7 @@ void MQTT_Client::retakeRejected()
     float score = 0;
     int left = Radio::minutesInView(tle, 15, &score);
     score *= Options::satWeight(r.sat);
-    if (left <= 0)
+    if (left <= 0 || Options::skipped(r.sat))
       continue;
     float gain = switchGain(tle, score, curEnd, Options::satWeight(r.sat));
     if (curKnown && !betterPass(curLeft, curScore, left, score, gain))
@@ -1422,6 +1427,20 @@ void MQTT_Client::manageMQTTData(char *topic, uint8_t *payload, unsigned int len
       size_t ol = 0;
       if (b && strlen(b) <= 84 && mbedtls_base64_decode(t, sizeof(t), &ol, (const unsigned char*)b, strlen(b)) == 0)
         otherSameName = otherOrbitSameName(t);
+    }
+    // "Never switch to" (Station options): turned down and not kept for later
+    if (!forceTake && Options::get().horizonMask && status.radio_ready && !sameName && Options::skipped(newSat))
+    {
+      lastKeepMs = millis();   // a reset command from the server soon after this is not followed (see the reset command)
+      static char lastSkip[25] = "";
+      static uint32_t lastSkipLog = 0;
+      if (strncmp(lastSkip, newSat, sizeof(lastSkip) - 1) != 0 || millis() - lastSkipLog > 10 * 60 * 1000)
+      {
+        strncpy(lastSkip, newSat, sizeof(lastSkip) - 1);
+        lastSkipLog = millis();
+        Log::consoleAsync(PSTR("Staying on %s; not switching to %s (in \"Never switch to\", Station options)"), status.modeminfo.satellite, newSat);
+      }
+      return;
     }
     if (manualHold && !forceTake && status.radio_ready && (!sameName || otherSameName))
     {

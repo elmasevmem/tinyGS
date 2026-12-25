@@ -875,7 +875,7 @@ void ConfigManager::handleOptions()
       j += String(i ? "," : "") + o.dirWeight[i];
     j += "],\"fullel\":" + String(o.fullEl) + ",\"minel\":" + String(o.minEl) + ",\"tqw\":" + String(o.tianqiWeight) +
          ",\"foffon\":" + String(o.localFoff) + ",\"foffhz\":" + String(o.foffHz) + ",\"batscale\":" + String(o.batScale, 4) +
-         ",\"udplog\":\"" + Options::udpText() + "\"}\n";
+         ",\"udplog\":\"" + Options::udpText() + "\",\"skip\":\"" + String(o.skipSats) + "\"}\n";
     char name[80];
     time_t now = time(NULL);
     struct tm lt;
@@ -911,6 +911,7 @@ void ConfigManager::handleOptions()
       if (doc.containsKey("minel")) v.minEl = constrain(doc["minel"].as<int>(), 0, 30);
       if (doc.containsKey("tqw")) v.tianqiWeight = constrain(doc["tqw"].as<int>(), 0, 200);
       if (doc.containsKey("foffhz")) v.foffHz = constrain(doc["foffhz"].as<int>(), -20000, 20000);
+      if (doc.containsKey("skip")) Options::cleanSkip(String((const char*)(doc["skip"] | "")), v.skipSats, sizeof(v.skipSats));
       if (doc.containsKey("udplog")) Options::parseUdp(String((const char*)(doc["udplog"] | "")), v.udpIp, v.udpPort);
       if (doc.containsKey("batscale"))
       {
@@ -947,6 +948,7 @@ void ConfigManager::handleOptions()
     if (server.hasArg("fullel")) v.fullEl = constrain(server.arg("fullel").toInt(), 15, 90);
     if (server.hasArg("minel")) v.minEl = constrain(server.arg("minel").toInt(), 0, 30);
     if (server.hasArg("tqw")) { String w = server.arg("tqw"); w.replace(',', '.'); v.tianqiWeight = constrain(lroundf(w.toFloat() * 100), 0, 200); }
+    if (server.hasArg("skip")) Options::cleanSkip(server.arg("skip"), v.skipSats, sizeof(v.skipSats));
     v.localFoff = server.hasArg("foffon");
     if (server.hasArg("foffhz")) v.foffHz = constrain(server.arg("foffhz").toInt(), -20000, 20000);
     if (server.hasArg("udplog") && !Options::parseUdp(server.arg("udplog"), v.udpIp, v.udpPort))
@@ -1045,6 +1047,8 @@ void ConfigManager::handleOptions()
     s += String(o.minEl) + F("'>&deg;.</div>");
     s += F("<div class='h'>Tianqi satellites: score &times; <input class='mi' type='text' inputmode='decimal' name='tqw' value='");
     s += String(o.tianqiWeight / 100.0f, 2) + F("'> (0 to 2; 1 = as any satellite). The Tianqi constellation is nearly always in view and scores high, so other satellites (FSK ones too) are seldom listened to. Below 1 other passes win more often; Tianqi is still taken when nothing else is in view. Fewer packets may come in, as Tianqi sends often.</div>");
+    s += F("<div class='h'>Never switch to: <input class='mi' style='width:14em !important' type='text' name='skip' maxlength='63' placeholder='names, comma separated' value='");
+    s += String(o.skipSats) + F("'> (e.g. a transmitter that has gone silent). Listen on the selection card still works.</div>");
     s += String(F("<label><input type='checkbox' name='foffon' value='1'")) + (o.localFoff ? " checked" : "") + F("> Local frequency offset</label>");
     s += F("<div class='h'>Corrects this board's crystal error: the radio listens at the satellite frequency plus this offset (plus Doppler). The TinyGS server sends a value for the station when it connects (now in use: ");
     {
