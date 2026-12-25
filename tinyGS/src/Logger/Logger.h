@@ -45,7 +45,8 @@ public:
   static void error(const char* logData, ...);
   static void info(const char* logData, ...);
   static void debug(const char* logData, ...);
-  static void getLog(uint32_t idx, char** entry_pp, size_t* len_p);
+  static void getLog(uint32_t idx, char** entry_pp, size_t* len_p);   // not locked: use copyLog from another task
+  static size_t copyLog(uint32_t idx, char* out, size_t n);           // line idx copied under the lock, without '\1'; 0 = none
   static char getLogIdx();
   static void setLogLevel(LoggingLevels level);
   static void log_packet(uint8_t *packet, size_t size);

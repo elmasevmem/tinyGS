@@ -27,6 +27,9 @@ char Log::log[MAX_LOG_SIZE] = "";
 QueueHandle_t Log::logQueue = nullptr;
 TaskHandle_t Log::logTask = nullptr;
 bool Log::asyncEnabled = false;
+// The web console buffer is written by the main loop and by the async log task, and read by the web server:
+// without a lock two lines written at once mixed (a line cut off, an index byte shown in the next line)
+static SemaphoreHandle_t logLock = xSemaphoreCreateMutex();
 
 void Log::initAsync()
 {
@@ -228,6 +231,7 @@ void Log::AddLog(Log::LoggingLevels level, const char* logData)
 
   // Delimited, zero-terminated buffer of log lines.
   // Each entry has this format: [index][log data]['\1']
+  if (logLock) xSemaphoreTake(logLock, portMAX_DELAY);
   while (logIdx == log[0] ||  // If log already holds the next index, remove it
           strlen(log) + strlen(logData) + 13 > MAX_LOG_SIZE)  // 13 = idx + time + '\1' + '\0'
   {
@@ -238,11 +242,29 @@ void Log::AddLog(Log::LoggingLevels level, const char* logData)
     memmove(log, it, MAX_LOG_SIZE -(it-log));  // Move buffer forward to remove oldest log line
   }
   
-  snprintf_P(log, sizeof(log), PSTR("%s%c%s%s\1"), log, logIdx++, timeStr, logData);
+  size_t used = strlen(log);   // appended (printing the buffer into itself is undefined)
+  snprintf_P(log + used, sizeof(log) - used, PSTR("%c%s%s\1"), logIdx++, timeStr, logData);
 
   logIdx &= 0xFF;
   if (!logIdx) 
     logIdx++;       // Index 0 is not allowed as it is the end of char string*/
+  if (logLock) xSemaphoreGive(logLock);
+}
+
+size_t Log::copyLog(uint32_t idx, char* out, size_t n)
+{
+  if (logLock) xSemaphoreTake(logLock, portMAX_DELAY);
+  char* p;
+  size_t len;
+  getLog(idx, &p, &len);
+  size_t l = 0;
+  if (len && n) {
+    l = len - 1 < n - 1 ? len - 1 : n - 1;   // without the closing '\1'
+    memcpy(out, p, l);
+    out[l] = 0;
+  }
+  if (logLock) xSemaphoreGive(logLock);
+  return l;
 }
 
 void Log::getLog(uint32_t idx, char** entry_pp, size_t* len_p)

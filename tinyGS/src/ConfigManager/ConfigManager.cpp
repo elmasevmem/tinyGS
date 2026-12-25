@@ -564,14 +564,13 @@ void ConfigManager::handleRefreshConsole()
     // the main loop busy long enough to lose the MQTT connection (15 s keep-alive)
     String out;
     out.reserve(1600);
+    char line[400];   // longest line: time + 320
     do
     {
-      char *tmp;
-      size_t len;
-      Log::getLog(counter, &tmp, &len);
+      size_t len = Log::copyLog(counter, line, sizeof(line));
       if (len)
       {
-        out.concat(tmp, len - 1);
+        out.concat(line, len);
         out += '\n';
         if (out.length() >= 1400)
         {
