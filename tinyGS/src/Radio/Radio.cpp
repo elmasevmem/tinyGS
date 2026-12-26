@@ -289,6 +289,9 @@ bool Radio::checkFrequency(float mhz, const char* satellite)
   return false;
 }
 
+// set while the Doppler tracking retunes the radio (setFrequency() runs begin()): no "Starting to listen" line
+static bool dopplerRetuning = false;
+
 int16_t Radio::begin()
 {
   status.radio_ready = false;
@@ -352,7 +355,7 @@ int16_t Radio::begin()
   radioHal->setPacketReceivedAction(setFlag);
   // start listening for LoRa packets
   //Log::console(PSTR("[%s] Starting to listen to %s"), moduleNameString, m.satellite);
-  {
+  if (!dopplerRetuning) {   // a Doppler retune is not logged: the count comes at the end of the pass
     char how[24] = "";   // LoRa settings, so that a change of channel shows in the log
     if (strcmp(m.modem_mode, "LoRa") == 0)
       snprintf(how, sizeof(how), " (SF%u %g kHz)", (unsigned)m.sf, m.bw);
@@ -581,7 +584,9 @@ void Radio::tle(bool retune)
               status.tle.new_freqDoppler - tol; // OE6ISP
           if (retune) {
             if (fsk) retunes++;
+            dopplerRetuning = true;
             setFrequency();
+            dopplerRetuning = false;
           }
         }
       }
