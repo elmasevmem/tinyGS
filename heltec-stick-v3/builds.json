@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "78cdb2a",
+    "date": "2026-12-26",
+    "notes": "Update from GitHub marks the running build as Installed again.",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "1c5dd40",
     "date": "2026-12-26",
-    "notes": "Doppler retunes no longer fill the console with \"Starting to listen\" lines.",
-    "file": "firmware.bin"
+    "notes": "Older version: Doppler retunes no longer fill the console.",
+    "file": "archive/fw-1c5dd40.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-24",
     "notes": "Older version: console lines up to 1 KB to the UDP logger.",
     "file": "archive/fw-b823f15.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "ec9228d",
-    "date": "2026-12-24",
-    "notes": "Older version: UDP logger (every packet and console line to a PVE/LXC logger).",
-    "file": "archive/fw-ec9228d.bin"
   }
 ]
