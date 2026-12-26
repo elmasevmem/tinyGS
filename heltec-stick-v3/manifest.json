@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "1c5dd40",
+   "date": "2026-12-26",
+   "notes": "Doppler retunes no longer fill the console with \"Starting to listen\" lines.",
+   "file": "firmware.bin",
+   "size": 1827024,
+   "sha256": "7f9a96f3642668f977eebdd7fb8722ec79fef1e2bac27944af774dd2dabd4d0f"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "527942d",
    "date": "2026-12-25",
-   "notes": "ET-001 packets named by satellite (ET-001A, B, D), as Tianqi.",
-   "file": "firmware.bin",
+   "notes": "Older version: ET-001 packets named by satellite (ET-001A, B, D).",
+   "file": "archive/fw-527942d.bin",
    "size": 1826976,
    "sha256": "2487ee4ad448ff8a23de619c705c755c36c75a6bedab1e0c1e5c49ef9f89891c"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-ec9228d.bin",
    "size": 1823424,
    "sha256": "7a3b907cc694c8ca551b7bc76e3d35dfb078114f397707a7621046572b0ba179"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "870d29e",
-   "date": "2026-12-24",
-   "notes": "Older version: noise floor per band, frequency offset hint.",
-   "file": "archive/fw-870d29e.bin",
-   "size": 1815712,
-   "sha256": "d28e9368d4b3bd15817f9c521705e914dd4b2099bfa580a9e7e5a555459f1f3b"
   }
  ]
 }
