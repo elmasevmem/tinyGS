@@ -195,7 +195,11 @@ const String& GithubUpdate::lastError() { return lastErr; }
 
 bool GithubUpdate::isInstalled(const Build& b)
 {
-  return b.commit.length() >= 7 && String(status.git_version).startsWith(b.commit);
+  // git_version is "git describe" output, e.g. "2603242-217-g1c5dd40" (or a bare hash without a tag)
+  if (b.commit.length() < 7)
+    return false;
+  String v(status.git_version);
+  return v.startsWith(b.commit) || v.indexOf("-g" + b.commit) >= 0;
 }
 
 bool GithubUpdate::schedule(size_t i, const String& commit)
