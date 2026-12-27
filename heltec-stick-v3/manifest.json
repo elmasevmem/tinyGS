@@ -3,10 +3,20 @@
   {
    "name": "heltec-stick-v3",
    "title": "Heltec Wireless Stick V3",
+   "commit": "26dfe16",
+   "date": "2026-12-27",
+   "notes": "Station options: wider FSK receiver bandwidth for listed satellites (GeoScan-2/4/5 by default).",
+   "file": "firmware.bin",
+   "size": 1829328,
+   "sha256": "f8274526e816d677157f37a8edcb251509751f5a1810cdf6103fcf3f01bee915"
+  },
+  {
+   "name": "heltec-stick-v3",
+   "title": "Heltec Wireless Stick V3 (older)",
    "commit": "78cdb2a",
    "date": "2026-12-26",
-   "notes": "Update from GitHub marks the running build as Installed again.",
-   "file": "firmware.bin",
+   "notes": "Older version: update from GitHub marks the running build as Installed again.",
+   "file": "archive/fw-78cdb2a.bin",
    "size": 1827088,
    "sha256": "e7744792059ec1a2bd4bbd06f01dddc7c49d8c163370aa3226dc1c500c5a6646"
   },
@@ -69,16 +79,6 @@
    "file": "archive/fw-9dff02b.bin",
    "size": 1825408,
    "sha256": "440065207df017fe8c92bf572ba70936b0fea233d5ef3bbb54bbe9efb3246764"
-  },
-  {
-   "name": "heltec-stick-v3",
-   "title": "Heltec Wireless Stick V3 (older)",
-   "commit": "b823f15",
-   "date": "2026-12-24",
-   "notes": "Older version: console lines up to 1 KB to the UDP logger.",
-   "file": "archive/fw-b823f15.bin",
-   "size": 1823424,
-   "sha256": "d88d2e29f085bec4c97b21ed7de46abd6d29053faa8b62bcad2ea17e8a22b078"
   }
  ]
 }

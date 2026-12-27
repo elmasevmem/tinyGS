@@ -10,6 +10,7 @@ Settings are kept. Going back to a version before 66fbf69 starts the noise floor
 
 | Commit | Date | Changes |
 |---|---|---|
+| fw-78cdb2a.bin | 78cdb2a | Update from GitHub shows the installed build |
 | fw-1c5dd40.bin | 1c5dd40 | Doppler retunes not logged |
 | fw-527942d.bin | 527942d | ET-001 packets named by satellite |
 | fw-0630cf9.bin | 0630cf9 | FSK satellites count only from 10 deg up |
