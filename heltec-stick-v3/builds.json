@@ -2,10 +2,18 @@
   {
     "name": "heltec-stick-v3",
     "title": "Heltec Wireless Stick V3",
+    "commit": "a1ae757",
+    "date": "2026-12-27",
+    "notes": "Station options: FSK frequency shift (+1500 Hz) for listed satellites (GeoScan-2/4/5 by default).",
+    "file": "firmware.bin"
+  },
+  {
+    "name": "heltec-stick-v3",
+    "title": "Heltec Wireless Stick V3 (older)",
     "commit": "26dfe16",
     "date": "2026-12-27",
-    "notes": "Station options: wider FSK receiver bandwidth for listed satellites (GeoScan-2/4/5 by default).",
-    "file": "firmware.bin"
+    "notes": "Older version: station options: wider FSK receiver bandwidth for listed satellites (GeoScan-2/4/5 by default).",
+    "file": "archive/fw-26dfe16.bin"
   },
   {
     "name": "heltec-stick-v3",
@@ -54,13 +62,5 @@
     "date": "2026-12-25",
     "notes": "Older version: \"Never switch to\" only with the smart selection on.",
     "file": "archive/fw-0455d4c.bin"
-  },
-  {
-    "name": "heltec-stick-v3",
-    "title": "Heltec Wireless Stick V3 (older)",
-    "commit": "9dff02b",
-    "date": "2026-12-25",
-    "notes": "Older version: \"Never switch to\" list in Station options.",
-    "file": "archive/fw-9dff02b.bin"
   }
 ]
