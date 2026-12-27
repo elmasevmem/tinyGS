@@ -29,6 +29,12 @@ namespace Options {
     // satellites the smart selection never switches to (comma separated names, e.g. a silent transmitter);
     // the server's assignment to one of them is turned down, "Listen" on the web page still works
     char skipSats[64] = "";
+    // FSK receiver bandwidth for the satellites in wideSats: at least fskBw10 / 10 kHz (0 = the server's value).
+    // GeoScan Data packets came in with scattered wrong bits even at 5-12 dB SNR (23-27 Dec: 47 of 216 with a
+    // good CRC) on the server's 23.4 kHz for 9.6 kbps / 4.8 kHz deviation, little room for a transmitter off
+    // frequency. A wider filter lets in ~1 dB more noise at 29.3 kHz.
+    uint16_t fskBw10 = 293;
+    char wideSats[64] = "GeoScan-2, GeoScan-4, GeoScan-5";
     // MQTT "reset" commands from the TinyGS server are logged and never followed (see MQTT_Client)
     bool  ignoreServerReset = false;
     // defaults from TA8WTF's packets (antenna in a north facing window): packets per satellite-minute in each
@@ -68,6 +74,8 @@ namespace Options {
   bool ledBlink();
   float satWeight(const char* sat);   // score factor for a satellite (tianqiWeight for Tianqi, 0 if skipped, else 1)
   bool skipped(const char* sat);      // named in skipSats, smart selection on
+  float fskRxBw(const char* sat, float bw);   // FSK receiver bandwidth for sat: bw, or wider (see fskBw10)
+  uint16_t validFskBw(int bw10);              // 0, 293, 390 or 469 (SX126x bandwidths, tenths of kHz)
   void cleanSkip(const String& in, char* out, size_t n);   // "a, b ,c" -> "a, b, c", without characters unsafe in HTML
   bool ignoreServerReset();
   bool localFoff();

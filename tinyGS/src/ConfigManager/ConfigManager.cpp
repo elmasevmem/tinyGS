@@ -874,7 +874,7 @@ void ConfigManager::handleOptions()
       j += String(i ? "," : "") + o.dirWeight[i];
     j += "],\"fullel\":" + String(o.fullEl) + ",\"minel\":" + String(o.minEl) + ",\"fskminel\":" + String(o.fskMinEl) + ",\"tqw\":" + String(o.tianqiWeight) +
          ",\"foffon\":" + String(o.localFoff) + ",\"foffhz\":" + String(o.foffHz) + ",\"batscale\":" + String(o.batScale, 4) +
-         ",\"udplog\":\"" + Options::udpText() + "\",\"skip\":\"" + String(o.skipSats) + "\"}\n";
+         ",\"udplog\":\"" + Options::udpText() + "\",\"skip\":\"" + String(o.skipSats) + "\",\"fskbw\":" + String(o.fskBw10) + ",\"wide\":\"" + String(o.wideSats) + "\"}\n";
     char name[80];
     time_t now = time(NULL);
     struct tm lt;
@@ -912,6 +912,8 @@ void ConfigManager::handleOptions()
       if (doc.containsKey("tqw")) v.tianqiWeight = constrain(doc["tqw"].as<int>(), 0, 200);
       if (doc.containsKey("foffhz")) v.foffHz = constrain(doc["foffhz"].as<int>(), -20000, 20000);
       if (doc.containsKey("skip")) Options::cleanSkip(String((const char*)(doc["skip"] | "")), v.skipSats, sizeof(v.skipSats));
+      if (doc.containsKey("fskbw")) v.fskBw10 = Options::validFskBw(doc["fskbw"].as<int>());
+      if (doc.containsKey("wide")) Options::cleanSkip(String((const char*)(doc["wide"] | "")), v.wideSats, sizeof(v.wideSats));
       if (doc.containsKey("udplog")) Options::parseUdp(String((const char*)(doc["udplog"] | "")), v.udpIp, v.udpPort);
       if (doc.containsKey("batscale"))
       {
@@ -950,6 +952,8 @@ void ConfigManager::handleOptions()
     if (server.hasArg("fskminel")) v.fskMinEl = constrain(server.arg("fskminel").toInt(), 0, 45);
     if (server.hasArg("tqw")) { String w = server.arg("tqw"); w.replace(',', '.'); v.tianqiWeight = constrain(lroundf(w.toFloat() * 100), 0, 200); }
     if (server.hasArg("skip")) Options::cleanSkip(server.arg("skip"), v.skipSats, sizeof(v.skipSats));
+    if (server.hasArg("fskbw")) v.fskBw10 = Options::validFskBw(server.arg("fskbw").toInt());
+    if (server.hasArg("wide")) Options::cleanSkip(server.arg("wide"), v.wideSats, sizeof(v.wideSats));
     v.localFoff = server.hasArg("foffon");
     if (server.hasArg("foffhz")) v.foffHz = constrain(server.arg("foffhz").toInt(), -20000, 20000);
     if (server.hasArg("udplog") && !Options::parseUdp(server.arg("udplog"), v.udpIp, v.udpPort))
@@ -1051,6 +1055,15 @@ void ConfigManager::handleOptions()
     s += String(o.tianqiWeight / 100.0f, 2) + F("'> (0 to 2; 1 = as any satellite). The Tianqi constellation is nearly always in view and scores high, so other satellites (FSK ones too) are seldom listened to. Below 1 other passes win more often; Tianqi is still taken when nothing else is in view. Fewer packets may come in, as Tianqi sends often.</div>");
     s += F("<div class='h'>Never switch to: <input class='mi' style='width:14em !important' type='text' name='skip' maxlength='63' placeholder='names, comma separated' value='");
     s += String(o.skipSats) + F("'> (e.g. a transmitter that has gone silent). Part of the smart selection; Listen on the selection card still works.</div>");
+    s += F("<div class='h'>FSK receiver bandwidth at least <select name='fskbw'>");
+    {
+      static const uint16_t bws[] = {0, 293, 390, 469};
+      for (uint16_t b : bws)
+        s += String(F("<option value='")) + b + "'" + (o.fskBw10 == b ? " selected" : "") + ">" +
+             (b ? String(b / 10.0f, 1) + " kHz" : String(F("off"))) + F("</option>");
+    }
+    s += F("</select> for <input class='mi' style='width:14em !important' type='text' name='wide' maxlength='63' placeholder='names, comma separated' value='");
+    s += String(o.wideSats) + F("'> (wrong bits at good SNR: the transmitter may be off frequency; a wider filter lets in a little more noise).</div>");
     s += String(F("<label><input type='checkbox' name='foffon' value='1'")) + (o.localFoff ? " checked" : "") + F("> Local frequency offset</label>");
     s += F("<div class='h'>Corrects this board's crystal error: the radio listens at the satellite frequency plus this offset (plus Doppler). The TinyGS server sends a value for the station when it connects (now in use: ");
     {

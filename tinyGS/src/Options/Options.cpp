@@ -29,6 +29,8 @@ void Options::load()
   v.horizonMask = p.getBool("mask", d.horizonMask);
   v.tianqiWeight = p.getUShort("tqw", d.tianqiWeight);
   p.getString("skipsats", v.skipSats, sizeof(v.skipSats));
+  v.fskBw10 = validFskBw(p.getUShort("fskbw", d.fskBw10));
+  if (p.isKey("widesats")) p.getString("widesats", v.wideSats, sizeof(v.wideSats));
   v.ignoreServerReset = p.getBool("noreset", d.ignoreServerReset);
   // the earlier open sky sector settings (maskfrom/maskto/maskelo/maskelx) are replaced by the direction
   // weights; until these are saved the defaults apply
@@ -63,6 +65,8 @@ void Options::save(const Values& nv)
     p.putBool("mask", v.horizonMask);
     p.putUShort("tqw", v.tianqiWeight);
     p.putString("skipsats", v.skipSats);
+    p.putUShort("fskbw", v.fskBw10);
+    p.putString("widesats", v.wideSats);
     p.putBool("noreset", v.ignoreServerReset);
     p.putBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
     p.putChar("fullel", v.fullEl);
@@ -105,6 +109,8 @@ void Options::save(const Values& nv)
                  v.dirWeight[6], v.dirWeight[7], v.fullEl, v.minEl, v.fskMinEl);
   if (v.horizonMask && v.tianqiWeight != 100)
     Log::console(PSTR("Smart satellite selection: Tianqi satellites score x %.2f"), v.tianqiWeight / 100.0f);
+  if (v.fskBw10 && v.wideSats[0])
+    Log::console(PSTR("FSK receiver bandwidth at least %.1f kHz for %s"), v.fskBw10 / 10.0f, v.wideSats);
   if (v.horizonMask && v.skipSats[0])
     Log::console(PSTR("Smart satellite selection: never switching to %s"), v.skipSats);
   if (!v.horizonMask)
@@ -182,10 +188,10 @@ float Options::satWeight(const char* sat)
   return (sat && strncmp(sat, "Tianqi", 6) == 0) ? get().tianqiWeight / 100.0f : 1.0f;
 }
 
-bool Options::skipped(const char* sat)
+// sat is one of the comma separated names in list (case ignored)
+static bool inList(const char* s, const char* sat)
 {
-  const char* s = get().skipSats;
-  if (!get().horizonMask || !sat || !sat[0] || !s[0]) return false;   // a part of the smart selection
+  if (!sat || !sat[0] || !s[0]) return false;
   size_t n = strlen(sat);
   while (*s) {
     while (*s == ' ' || *s == ',') s++;
@@ -197,6 +203,22 @@ bool Options::skipped(const char* sat)
     s = e;
   }
   return false;
+}
+
+bool Options::skipped(const char* sat)
+{
+  return get().horizonMask && inList(get().skipSats, sat);   // a part of the smart selection
+}
+
+uint16_t Options::validFskBw(int bw10)
+{
+  return (bw10 == 293 || bw10 == 390 || bw10 == 469) ? bw10 : 0;
+}
+
+float Options::fskRxBw(const char* sat, float bw)
+{
+  float w = get().fskBw10 / 10.0f;
+  return (w > bw && inList(get().wideSats, sat)) ? w : bw;
 }
 
 void Options::cleanSkip(const String& in, char* out, size_t n)
