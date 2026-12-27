@@ -333,9 +333,10 @@ int16_t Radio::begin()
   else
   {
     float rxBw = Options::fskRxBw(m.satellite, m.bw);   // wider for some satellites (Station options)
-    if (rxBw != m.bw && !dopplerRetuning)
-      Log::console(PSTR("FSK receiver bandwidth %.1f kHz instead of %.1f kHz (Station options)"), rxBw, m.bw);
-    CHECK_ERROR(radioHal->beginFSK((status.modeminfo.frequency * 1000000 + (status.modeminfo.freqOffset +  status.tle.freqDoppler)) / 1000000, m.bitrate, m.freqDev, rxBw, m.power, m.preambleLength, (m.OOK == 255), board.L_TCXO_V));
+    int shift = Options::fskShift(m.satellite);         // and moved in frequency (only here: not LoRa, not foff)
+    if ((rxBw != m.bw || shift) && !dopplerRetuning)
+      Log::console(PSTR("FSK receiver bandwidth %.1f kHz (server: %.1f), frequency %+d Hz (Station options)"), rxBw, m.bw, shift);
+    CHECK_ERROR(radioHal->beginFSK((status.modeminfo.frequency * 1000000 + (status.modeminfo.freqOffset +  status.tle.freqDoppler) + shift) / 1000000, m.bitrate, m.freqDev, rxBw, m.power, m.preambleLength, (m.OOK == 255), board.L_TCXO_V));
     CHECK_ERROR(radioHal->setDataShaping(m.OOK));
     CHECK_ERROR(radioHal->setCRC(0));
     if (m.len!=0) CHECK_ERROR(radioHal->fixedPacketLengthMode(m.len));

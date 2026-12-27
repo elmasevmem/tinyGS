@@ -30,6 +30,7 @@ void Options::load()
   v.tianqiWeight = p.getUShort("tqw", d.tianqiWeight);
   p.getString("skipsats", v.skipSats, sizeof(v.skipSats));
   v.fskBw10 = validFskBw(p.getUShort("fskbw", d.fskBw10));
+  v.fskShiftHz = p.getShort("fskshift", d.fskShiftHz);
   if (p.isKey("widesats")) p.getString("widesats", v.wideSats, sizeof(v.wideSats));
   v.ignoreServerReset = p.getBool("noreset", d.ignoreServerReset);
   // the earlier open sky sector settings (maskfrom/maskto/maskelo/maskelx) are replaced by the direction
@@ -67,6 +68,7 @@ void Options::save(const Values& nv)
     p.putString("skipsats", v.skipSats);
     p.putUShort("fskbw", v.fskBw10);
     p.putString("widesats", v.wideSats);
+    p.putShort("fskshift", v.fskShiftHz);
     p.putBool("noreset", v.ignoreServerReset);
     p.putBytes("dirw", v.dirWeight, sizeof(v.dirWeight));
     p.putChar("fullel", v.fullEl);
@@ -109,8 +111,8 @@ void Options::save(const Values& nv)
                  v.dirWeight[6], v.dirWeight[7], v.fullEl, v.minEl, v.fskMinEl);
   if (v.horizonMask && v.tianqiWeight != 100)
     Log::console(PSTR("Smart satellite selection: Tianqi satellites score x %.2f"), v.tianqiWeight / 100.0f);
-  if (v.fskBw10 && v.wideSats[0])
-    Log::console(PSTR("FSK receiver bandwidth at least %.1f kHz for %s"), v.fskBw10 / 10.0f, v.wideSats);
+  if ((v.fskBw10 || v.fskShiftHz) && v.wideSats[0])
+    Log::console(PSTR("FSK receiver bandwidth at least %.1f kHz (0 = server's), frequency %+d Hz for %s"), v.fskBw10 / 10.0f, v.fskShiftHz, v.wideSats);
   if (v.horizonMask && v.skipSats[0])
     Log::console(PSTR("Smart satellite selection: never switching to %s"), v.skipSats);
   if (!v.horizonMask)
@@ -217,8 +219,14 @@ uint16_t Options::validFskBw(int bw10)
 
 float Options::fskRxBw(const char* sat, float bw)
 {
-  float w = get().fskBw10 / 10.0f;
+  float w = get().fskBw10 / 10.0f;   // checked first: no list search when off
   return (w > bw && inList(get().wideSats, sat)) ? w : bw;
+}
+
+int Options::fskShift(const char* sat)
+{
+  int s = get().fskShiftHz;
+  return (s && inList(get().wideSats, sat)) ? s : 0;
 }
 
 void Options::cleanSkip(const String& in, char* out, size_t n)
